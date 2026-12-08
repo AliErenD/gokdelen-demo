@@ -1,0 +1,98 @@
+/* Yaşayan evren: 3D etiketleri ve Evren penceresi. */
+.e-izinde {
+  font-style: italic;
+  color: #9aa3b5;
+}
+.e-ad.gorunur.e-izinde {
+  opacity: 0.7;
+}
+.e-uyari-acil {
+  border-color: #ff5d5d;
+  color: #ffd6d6;
+  animation: nabiz 1.2s infinite;
+}
+.e-uyari-sinav {
+  border-color: #f5c542;
+  color: #ffe8a3;
+}
+.e-uyari-etkinlik {
+  border-color: #6ea8ff;
+}
+.e-sehir {
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: rgba(12, 18, 34, 0.85);
+  border: 1px solid #33416a;
+  color: #cfd8ea;
+  white-space: nowrap;
+}
+.e-sehir-aktif {
+  border-color: #ffd27a;
+  color: #fff1cf;
+}
+.e-sehir-yok {
+  opacity: 0.6;
+}
+@media (prefers-reduced-motion: reduce) {
+  .e-uyari-acil { animation: none; }
+}
+
+.evren-diyalog {
+  width: min(760px, 94vw);
+}
+.evren-diyalog .sekmeler {
+  margin-bottom: 10px;
+}
+.evren-govde {
+  min-height: 220px;
+  max-height: 62vh;
+  overflow-y: auto;
+}
+.gazete {
+  margin-top: 10px;
+  padding: 12px 16px;
+  border: 1px solid var(--cizgi);
+  border-radius: 8px;
+  background: var(--yuzey);
+}
+.gazete-ad {
+  margin: 0;
+  font-family: Georgia, "Times New Roman", serif;
+  letter-spacing: 0.2em;
+  font-size: 12px;
+  color: var(--yazi-soluk);
+  border-bottom: 2px solid var(--cizgi);
+  padding-bottom: 4px;
+}
+.gazete-manset {
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 22px;
+  margin: 10px 0 4px;
+  overflow-wrap: anywhere;
+}
+.gazete-haberler {
+  padding-left: 18px;
+  line-height: 1.6;
+}
+.gazete-haberler li { overflow-wrap: anywhere; }
+.haber-hata { color: var(--kirmizi); }
+.haber-terfi { font-weight: 600; }
+.haber-takvim { color: var(--yazi-soluk); }
+.evren-liste {
+  list-style: none;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.evren-liste li {
+  padding: 8px 10px;
+  border: 1px solid var(--cizgi);
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+.evren-yol {
+  flex: 1;
+  min-width: 240px;
+}

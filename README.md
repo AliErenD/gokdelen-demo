@@ -1,0 +1,123 @@
+# Gokdelen (demo)
+
+Gokdelen is a local Windows web app for giving read-only tasks to Claude Code agents. It shows the work as a building: floors hold rooms, each room is linked to folders on disk, and each agent assigned to a room can read those folders and nothing else. The UI has a 3D office view, a 2D list view and a live task feed.
+
+Built with AI coding assistants. This public repository is a sanitized demo version with illustrative sample workspaces; personal folders and runtime data are excluded.
+
+The interface text is in Turkish. The code comments and identifiers are mostly Turkish too. [docs/USER_GUIDE.md](docs/USER_GUIDE.md) maps the UI labels to English.
+
+## What it is
+
+- Node.js 24 and TypeScript. Node runs the `.ts` files directly (type stripping), so there is no build step and no transpiler.
+- Zero npm runtime dependencies and zero dev dependencies. `package.json` has only scripts.
+- No CDN and no network calls from the page. Three.js r170 and the 3D models are served from `varliklar/` on the same origin.
+- Storage is `node:sqlite` (task history) plus JSON files (building layout, rules).
+- Live updates use Server-Sent Events.
+- Agents are Claude Code CLI subprocesses started with read-only tools. Each run gets a USD budget cap and a timeout.
+
+It is a single-user tool. It is not meant to be exposed to a network.
+
+## Architecture
+
+```
+browser (127.0.0.1 only)
+  public/            vanilla JS UI, 2D views and 3D scene (Three.js)
+      |  fetch + SSE, session key in X-Gokdelen-Anahtar header
+      v
+src/sunucu/          node:http server, routing, auth, CSP, path checks
+src/bina/            building model (floors, rooms, folders), schema validation
+src/gorevler/        task queue (max N concurrent), SQLite store, output files
+src/claude/          locates claude.exe, builds the argument list, parses stream-json
+src/calisanlar/      reads agent definition files (.md with frontmatter)
+src/ogrenme/         per-agent rules learned from user corrections
+src/toplanti/        review panel: 2-6 agents plus one summary
+src/evren/           derived state: agent mood, seniority, daily log, calendar
+      |
+      v
+claude.exe -p --agent <name> --tools Read,Glob,Grep ...   (one process per task, prompt on stdin)
+```
+
+Data lives in `%LOCALAPPDATA%\gokdelen` (or `GOKDELEN_EV`), outside the repo.
+
+## Security and responsible AI controls
+
+| Control | How it is done | Where to check |
+|---|---|---|
+| Loopback only | Server listens on `127.0.0.1`. A `Host` header check rejects DNS rebinding. | `src/sunucu/http.ts`, test "sunucu 127.0.0.1 dışındaki adreste dinlemez" |
+| Session key | 256-bit key from `crypto.randomBytes(32)`, new on every start, compared with `timingSafeEqual`. Sent in a custom header, never in a cookie. | `src/sunucu/guvenlik.ts`, `tests/guvenlik.test.ts` |
+| CSRF | State-changing requests need the key, an exact `Origin` match and `Content-Type: application/json`. | `tests/guvenlik.test.ts` |
+| CSP and headers | `default-src 'self'; img-src 'self' data: blob:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`, plus `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Permissions-Policy`. No CORS headers are sent. | `src/sunucu/http.ts` |
+| XSS | The UI never parses HTML strings. A static test fails if `innerHTML`, `outerHTML`, `insertAdjacentHTML` or `document.write` appears in `public/`. Agent output is rendered with DOM nodes and `textContent`. | `tests/satir-siniri.test.ts`, `tests/sonuc-gorunum.test.ts` |
+| Read-only agents | Every run passes `--tools Read,Glob,Grep`, `--allowedTools Read,Glob,Grep`, `--disallowedTools Bash,Write,Edit,NotebookEdit,WebFetch,WebSearch,Agent` and `--strict-mcp-config`. The sample agents also declare only `Read, Glob, Grep`. | `src/claude/argumanlar.ts`, `ajanlar/`, `tests/claude.test.ts` |
+| Folder scope | Selected files must resolve (after following junctions) inside the room's folders. The working folder comes from the server-side room, never from the client. | `src/sunucu/yolKontrol.ts`, `tests/dosyalar.test.ts` |
+| Input validation | Body limit 1 MB, length and type checks on every field, 400 on bad input. All SQL uses prepared statements. | `src/sunucu/dogrula.ts`, `src/gorevler/db.ts` |
+| Spend limits | `--max-budget-usd` per task (default 1 USD), at most 2 tasks at once, 15 minute timeout. | `src/claude/argumanlar.ts`, Settings |
+| Logging | The log holds event names, IDs, durations and token counts. It does not hold prompts, agent output or the session key. Tests check this. | `tests/gorevler.test.ts`, `tests/panel.test.ts` |
+| Errors | One central handler returns a short message. Stack traces stay out of responses. | `src/sunucu/http.ts` |
+| Self-audit | 27-item pre-production checklist with evidence per item. Two low items are still open. | [docs/SECURITY_CHECKLIST.md](docs/SECURITY_CHECKLIST.md) |
+
+The audit is a self-audit by the author, not an external review.
+
+## Quick start
+
+Requirements: Windows 10 or 11, Node.js 24 or newer. Claude Code CLI only if you want real agent runs.
+
+```powershell
+git clone <this repo>
+cd gokdelen-demo
+npm run kontrol
+```
+
+### Tests
+
+`npm run kontrol` runs `node --test "tests/**/*.test.ts"`. On the author's machine it ran 198 tests, all passing, in about 6 seconds. Tests that start an agent use a mock CLI, `tests/yardimci/sahte-claude.mjs`, which prints fixed `stream-json` events, so the suite needs no Claude account and no internet access. Server tests point `GOKDELEN_EV` at a temporary folder (`tests/yardimci/gecici.ts`).
+
+### Run the local demo
+
+Use a throwaway data folder and agent folder so nothing in your profile changes:
+
+```powershell
+$env:GOKDELEN_EV = "$env:TEMP\gokdelen-demo-data"
+$env:GOKDELEN_AJAN_KLASORU = "$env:TEMP\gokdelen-demo-agents"
+npm run ajanlari-kur
+npm run baslat
+```
+
+The browser opens `http://127.0.0.1:4630/` with a one-time key. The default building points at the sample folders in [demo-workspaces/](demo-workspaces/). Set `GOKDELEN_TARAYICI=0` to skip opening the browser.
+
+For real agent runs the sample agents must be in `%USERPROFILE%\.claude\agents`, because that is where Claude Code reads them. Run `npm run ajanlari-kur` without `GOKDELEN_AJAN_KLASORU` to copy them there. The script never overwrites an existing file.
+
+## Repository layout
+
+```
+src/               server (TypeScript)
+public/            browser UI (plain JavaScript modules, CSS)
+public/ucboyut/    3D scene
+tests/             node:test suites and the mock Claude CLI
+scripts/           agent and department installers
+ajanlar/           4 sample read-only agents
+demo-workspaces/   invented sample files the demo building points at
+varliklar/         vendored Three.js and CC0 3D models
+docs/              user guide and security checklist
+Gokdelen.cmd       double-click launcher
+```
+
+## Limits
+
+- Windows only. Paths, the launcher and the terminal integration assume Windows.
+- Single user, single machine. There are no accounts.
+- Cost figures are the estimates Claude Code reports. For continued conversations the shown cost includes earlier turns.
+- No automatic backup of the data folder.
+- The 3D view needs WebGL.
+
+## Third-party licenses
+
+- Three.js r170, MIT License. Full text in `varliklar/kutuphane/LICENSE-THREE.txt`.
+- Furniture models from Poly Haven, CC0 1.0.
+- `RobotExpressive.glb` by Tomás Laulhé (Three.js example asset), CC0 1.0.
+
+Details in [varliklar/LISANSLAR.md](varliklar/LISANSLAR.md).
+
+## License
+
+MIT. See [LICENSE](LICENSE).

@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Gökdelen</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="stil.css">
+  <link rel="stylesheet" href="ucboyut/stil-3d.css">
+  <link rel="stylesheet" href="ucboyut/stil-evren.css">
+  <script type="module" src="uygulama.js"></script>
+</head>
+<body>
+  <div id="tam-mesaj" class="tam-mesaj" hidden>
+    <h1>Gökdelen</h1>
+    <p id="tam-mesaj-metin"></p>
+  </div>
+
+  <div id="uygulama" class="uygulama mod-3d" hidden>
+    <header id="ust-cubuk" class="ust-cubuk" aria-label="Üst araç çubuğu">
+      <span class="ust-marka">Gökdelen</span>
+      <div class="mod-secici" role="group" aria-label="Görünüm modu">
+        <button id="mod-3d-dugme" type="button" class="mod-dugme aktif" aria-pressed="true">3D Ofis</button>
+        <button id="mod-2d-dugme" type="button" class="mod-dugme" aria-pressed="false">2D Liste</button>
+      </div>
+      <nav id="ust-katlar" class="ust-katlar" aria-label="Hızlı kat geçişi"></nav>
+      <div class="ust-sag">
+        <span id="ust-uyari" class="ust-uyari" role="status" hidden></span>
+        <span id="ust-ozet" class="ust-ozet"></span>
+        <button id="duvar-dugme" type="button" class="dugme kucuk">2x2 Duvar</button>
+        <select id="atmosfer-sec" class="ust-secim" aria-label="Günün saati">
+          <option value="otomatik">Otomatik</option>
+          <option value="gunduz">Gündüz</option>
+          <option value="gunbatimi">Gün batımı</option>
+          <option value="gece">Gece</option>
+        </select>
+        <select id="kalite-sec" class="ust-secim" aria-label="Grafik kalitesi">
+          <option value="yuksek">Yüksek</option>
+          <option value="dengeli">Dengeli</option>
+          <option value="pil">Pil</option>
+        </select>
+        <button id="ses-dugme" type="button" class="dugme kucuk">Ses: Açık</button>
+        <button id="evren-dugme" type="button" class="dugme kucuk">Evren</button>
+        <button id="katalog-dugme" type="button" class="dugme kucuk">Departmanlar</button>
+        <button id="sonuc-cekmece-dugme" type="button" class="dugme kucuk">Sonuç</button>
+        <button id="ust-kat-ekle" type="button" class="dugme kucuk">+ Kat</button>
+        <button id="ust-ayarlar" type="button" class="dugme kucuk">Ayarlar</button>
+      </div>
+    </header>
+
+    <section id="sahne-3d" class="sahne-3d" aria-label="3D Gökdelen ofis görünümü"></section>
+    <aside class="serit" aria-label="Bina">
+      <h1 class="marka">Gökdelen</h1>
+      <nav id="katlar" class="katlar" aria-label="Katlar"></nav>
+      <div class="serit-dugmeler">
+        <button id="kat-ekle" type="button" class="dugme kucuk">+ Kat</button>
+        <button id="ayarlar-ac" type="button" class="dugme kucuk">Ayarlar</button>
+      </div>
+      <div class="bugun">
+        <p class="etiket">Bugün</p>
+        <p id="bugun-gorev">0 görev</p>
+        <p id="bugun-maliyet" class="ikincil"></p>
+      </div>
+      <p id="baglanti" class="baglanti" role="status" hidden>Bağlantı koptu</p>
+    </aside>
+
+    <main class="orta">
+      <header class="orta-ust">
+        <p id="yol" class="yol"></p>
+        <div id="oda-sekmeleri" class="oda-sekmeleri" role="tablist" aria-label="Odalar"></div>
+        <div class="duzen-satiri">
+          <button id="kat-duzenle" type="button" class="dugme kucuk">Katı düzenle</button>
+          <button id="oda-ekle" type="button" class="dugme kucuk">+ Oda</button>
+          <button id="oda-duzenle" type="button" class="dugme kucuk">Odayı düzenle</button>
+          <button id="calisan-yeni" type="button" class="dugme kucuk">+ Yeni çalışan</button>
+        </div>
+        <p id="oda-uyari" class="klasor-yok" hidden>Klasör bulunamadı</p>
+        <input id="ara" class="ara" type="search" placeholder="Çalışan ara (bütün odalarda)" aria-label="Çalışan ara" autocomplete="off">
+      </header>
+      <section class="bolum">
+        <h2 id="kartlar-baslik">Çalışanlar</h2>
+        <div id="kartlar" class="kartlar"></div>
+        <ul id="uyarilar" class="uyarilar"></ul>
+      </section>
+      <section class="bolum">
+        <h2>Son görevler (bu oda)</h2>
+        <ul id="son-gorevler" class="son-gorevler"></ul>
+      </section>
+    </main>
+
+    <section class="sonuc" aria-label="Sonuç">
+      <div class="sonuc-baslik-satir">
+        <h2>Sonuç</h2>
+        <div class="sonuc-cekmece-dugmeler">
+          <button id="sonuc-sabitle" type="button" class="dugme kucuk">Sabitle</button>
+          <button id="sonuc-kapat" type="button" class="dugme kucuk">Kapat</button>
+        </div>
+      </div>
+      <p id="sonuc-bos" class="ikincil">Bir görev seçin ya da aşağıdan yeni görev verin.</p>
+      <div id="panel-gorunum" class="panel-gorunum" hidden>
+        <h3 id="panel-baslik" class="sonuc-baslik"></h3>
+        <p id="panel-ust" class="sonuc-ust"></p>
+        <p id="panel-sayilar" class="ikincil"></p>
+        <p class="ikincil">Çıktı dosyası: <strong id="panel-dosya"></strong></p>
+        <h4 class="panel-alt">Üyeler</h4>
+        <ul id="panel-uyeler" class="panel-uyeler"></ul>
+        <h4 class="panel-alt">Özet</h4>
+        <ul id="panel-ozet-satir" class="panel-uyeler"></ul>
+        <pre id="panel-ozet-metin" class="sonuc-metin" hidden></pre>
+        <div class="satir">
+          <button id="panel-gezgin" type="button" class="dugme">Çıktı dosyasını göster</button>
+          <span id="panel-uyari" class="uyari" role="alert"></span>
+        </div>
+      </div>
+      <div id="sonuc-icerik" hidden>
+        <h3 id="sonuc-baslik" class="sonuc-baslik"></h3>
+        <p id="sonuc-ust" class="sonuc-ust"></p>
+        <p id="sonuc-sayilar" class="ikincil"></p>
+        <p id="sonuc-arac" class="arac-satiri" hidden></p>
+        <div id="sonuc-md" class="sonuc-md"></div>
+        <pre id="sonuc-metin" class="sonuc-metin" hidden></pre>
+        <div id="sonuc-surdur" class="surdur" hidden>
+          <p>Bu görev, sunucu kapandığı için yarıda kaldı.</p>
+          <button id="surdur-dugme" type="button" class="dugme">Kaldığı yerden sürdür</button>
+        </div>
+        <div id="sonuc-eylemler" class="eylemler"></div>
+        <div class="devam">
+          <label for="devam-metin">Devam et</label>
+          <textarea id="devam-metin" rows="3" placeholder="Aynı konuşmada yeni bir soru yaz. Ctrl+Enter ile gönderilir."></textarea>
+          <div class="satir">
+            <button id="devam-dugme" type="button" class="dugme">Gönder</button>
+            <span id="devam-uyari" class="uyari" role="alert"></span>
+          </div>
+        </div>
+        <div class="devam">
+          <label for="duzelt-metin">Düzelt</label>
+          <textarea id="duzelt-metin" rows="3" placeholder="Sonuçta neyi yanlış buldun? Not aynı konuşmada gönderilir ve kural olarak sınıflanır. Ctrl+Enter ile gönderilir."></textarea>
+          <div class="satir">
+            <button id="duzelt-dugme" type="button" class="dugme">Düzelt</button>
+            <span id="duzelt-uyari" class="uyari" role="alert"></span>
+            <span id="duzelt-bilgi" class="ikincil" role="status"></span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <footer id="kutu" class="kutu">
+      <div id="dosya-agaci" class="dosya-agaci" hidden>
+        <div class="agac-ust">
+          <strong>Dosya seç</strong>
+          <button id="agac-kapat" type="button" class="dugme kucuk">Kapat</button>
+        </div>
+        <p id="agac-mesaj" class="ikincil"></p>
+        <ul id="agac-kok" class="agac"></ul>
+      </div>
+      <div class="kutu-satir">
+        <span class="kime">Kime: <strong id="kutu-oda"></strong></span>
+        <label id="alan-calisan" class="alan">Çalışan
+          <select id="kutu-calisan"></select>
+        </label>
+        <label id="alan-model" class="alan">Model
+          <select id="kutu-model">
+            <option value="">Varsayılan</option>
+            <option value="sonnet">Sonnet</option>
+            <option value="opus">Opus</option>
+            <option value="haiku">Haiku</option>
+          </select>
+        </label>
+        <div class="dosyalar">
+          <span>Dosyalar:</span>
+          <span id="kutu-cipler" class="cipler"></span>
+          <button id="dosya-ac" type="button" class="dugme kucuk">+ seç</button>
+        </div>
+      </div>
+      <div id="panel-secim" class="kutu-satir panel-secim" hidden>
+        <fieldset class="panel-uyeler-secim">
+          <legend>Panel üyeleri (2 ile 6 arası): <span id="panel-sayac">0 seçili</span></legend>
+          <div id="panel-kutular" class="panel-kutular"></div>
+        </fieldset>
+        <label class="alan">Özetleyici
+          <select id="panel-ozetleyici"></select>
+        </label>
+      </div>
+      <div id="kutu-sablonlar" class="kutu-sablonlar"></div>
+      <textarea id="kutu-metin" rows="3" placeholder="Görev: ne yapılmasını istiyorsun?" aria-label="Görev metni"></textarea>
+      <div class="kutu-satir">
+        <div class="sekmeler" role="tablist" aria-label="Görev türü">
+          <button id="sekme-tek" type="button" role="tab" class="sekme aktif" aria-selected="true">Tek çalışan</button>
+          <button id="sekme-panel" type="button" role="tab" class="sekme" aria-selected="false">İnceleme paneli</button>
+        </div>
+        <span id="kutu-uyari" class="uyari" role="alert"></span>
+        <button id="gonder" type="button" class="dugme birincil">Gönder (Ctrl+Enter)</button>
+      </div>
+    </footer>
+  </div>
+</body>
+</html>

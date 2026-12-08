@@ -1,0 +1,19 @@
+# Secrets and local environment
+.env
+.env.*
+
+# Dependencies (none are needed, kept as a guard)
+node_modules/
+
+# Local tool state
+.superpowers/
+.playwright-mcp/
+
+# Runtime data (normally lives in %LOCALAPPDATA%\gokdelen, ignored here in case GOKDELEN_EV points inside the repo)
+oturum.json
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+log/
+bina.json

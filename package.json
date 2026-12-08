@@ -1,0 +1,12 @@
+{
+  "name": "gokdelen",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "baslat": "node src/baslat.ts",
+    "ajanlari-kur": "node scripts/ajanlari-kur.ts",
+    "kontrol": "node --test \"tests/**/*.test.ts\""
+  }
+}
