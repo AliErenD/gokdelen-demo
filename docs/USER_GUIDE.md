@@ -49,6 +49,7 @@ All sample content is invented. `engineering/firmware/cell_frame.c` has two deli
 
 - "3D Ofis": the building as a 3D scene (Three.js). Click a floor label to fly the camera in, click a robot to give that agent a task.
 - "2D Liste": the same data as plain lists. Left: floors. Middle: rooms, agent cards and recent tasks of the room. Right: the selected task's result.
+- "Kontrol Merkezi" (Control Center): all rooms on one screen while it happens. Counters at the top ("çalışıyor" running against the limit, "sırada" queued, today's tasks, tokens, cost, "başarı oranı" success rate). "Aktif görevler" lists running and queued tasks with a live timer; "Aç" opens one, "İptal" stops it and the next queued task starts. "Canlı olay akışı" is the live event feed. "Ajanlar" is a per-agent table over the last 1000 tasks. The window does not call Claude and does not show task text or results, only task titles.
 - "Evren" (Universe): agent mood and seniority computed from finished tasks, a daily log, a calendar, notes that agents suggest, and a small city of linked project folders. Notes become tasks only after you approve them.
 
 ## Give a task

@@ -1,6 +1,6 @@
 # Gokdelen (demo)
 
-Gokdelen is a local Windows web app for giving read-only tasks to Claude Code agents. It shows the work as a building: floors hold rooms, each room is linked to folders on disk, and each agent assigned to a room can read those folders and nothing else. The UI has a 3D office view, a 2D list view and a live task feed.
+Gokdelen is a local Windows web app for running and monitoring read-only Claude Code agents. It shows the work as a building: floors hold rooms, each room is linked to folders on disk, and each agent assigned to a room can read those folders and nothing else. The UI has a 3D office view, a 2D list view and a Control Center that shows every agent, queue and event on one screen as it happens.
 
 Built with AI coding assistants. This public repository is a sanitized demo version with illustrative sample workspaces; personal folders and runtime data are excluded.
 
@@ -17,6 +17,20 @@ The interface text is in Turkish. The code comments and identifiers are mostly T
 
 It is a single-user tool. It is not meant to be exposed to a network.
 
+## Control Center
+
+The "Kontrol Merkezi" (Control Center) window in the top bar is the monitoring and orchestration view:
+
+| Part | What it shows or does | Data source |
+|---|---|---|
+| Counters | running tasks against the concurrency limit (for example `2/2`), queued tasks, today's task count, tokens, estimated cost, success rate | `GET /api/izleme` |
+| Capacity bar | one slot per allowed concurrent task, filled while a task runs | `GET /api/izleme` |
+| Active tasks | every running and queued task across all rooms, with a live elapsed timer and the file the agent is reading right now. "Aç" opens the result, "İptal" stops the task, and the next queued task starts on its own. | `/api/izleme` plus the SSE stream |
+| Live event feed | queued, started, finished, failed, cancelled and tool-use events, newest first, merged with recent history from the database | SSE stream `/api/olaylar` |
+| Agent table | per agent over the last 1000 tasks: total, active, done, failed, average run time of finished tasks, tokens, estimated cost | `GET /api/izleme` |
+
+The summary endpoint is read-only. It never starts a task or calls Claude. It leaves out the task prompt, the agent output and the working folder, and `tests/izleme.test.ts` checks that. The browser uses one SSE connection for the whole app, so opening the window adds one HTTP request per state change and no new connection.
+
 ## Architecture
 
 ```
@@ -32,6 +46,7 @@ src/calisanlar/      reads agent definition files (.md with frontmatter)
 src/ogrenme/         per-agent rules learned from user corrections
 src/toplanti/        review panel: 2-6 agents plus one summary
 src/evren/           derived state: agent mood, seniority, daily log, calendar
+src/izleme/          Control Center summary: counts, active tasks, agent stats, event history
       |
       v
 claude.exe -p --agent <name> --tools Read,Glob,Grep ...   (one process per task, prompt on stdin)
@@ -70,7 +85,7 @@ npm run kontrol
 
 ### Tests
 
-`npm run kontrol` runs `node --test "tests/**/*.test.ts"`. On the author's machine it ran 198 tests, all passing, in about 6 seconds. Tests that start an agent use a mock CLI, `tests/yardimci/sahte-claude.mjs`, which prints fixed `stream-json` events, so the suite needs no Claude account and no internet access. Server tests point `GOKDELEN_EV` at a temporary folder (`tests/yardimci/gecici.ts`).
+`npm run kontrol` runs `node --test "tests/**/*.test.ts"`. On the author's machine it ran 207 tests, all passing, in about 6 seconds. Tests that start an agent use a mock CLI, `tests/yardimci/sahte-claude.mjs`, which prints fixed `stream-json` events, so the suite needs no Claude account and no internet access. Server tests point `GOKDELEN_EV` at a temporary folder (`tests/yardimci/gecici.ts`).
 
 ### Run the local demo
 

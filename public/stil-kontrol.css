@@ -1,0 +1,57 @@
+/* Kontrol Merkezi penceresi. */
+.km-diyalog { width: min(1100px, 96vw); max-height: 92vh; }
+.km-diyalog h3 { margin: 0 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--yazi-soluk); }
+.km-ust-dugmeler { display: flex; gap: 6px; margin-left: auto; }
+.km-baglanti { font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 10px; }
+.km-canli { color: var(--yesil); background: var(--yuzey-2); }
+.km-canli::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 5px; border-radius: 50%; background: var(--yesil); animation: km-nabiz 1.6s infinite; }
+.km-kopuk { color: var(--kirmizi); background: var(--kirmizi-zemin); }
+@keyframes km-nabiz { 50% { opacity: 0.25; } }
+
+.km-sayaclar { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; margin: 6px 0 8px; }
+.km-sayac { display: flex; flex-direction: column; padding: 8px 10px; border: 1px solid var(--cizgi); border-radius: 8px; background: var(--yuzey-2); min-width: 0; }
+.km-sayac-deger { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.km-sayac-etiket { font-size: 12px; color: var(--yazi-soluk); }
+.km-vurgu .km-sayac-deger { color: var(--vurgu); }
+.km-uyari .km-sayac-deger { color: var(--kirmizi); }
+
+.km-kapasite { display: flex; gap: 4px; margin-bottom: 12px; }
+.km-yuva { flex: 1; height: 6px; border-radius: 3px; background: var(--yuzey-2); border: 1px solid var(--cizgi); }
+.km-yuva.dolu { background: var(--vurgu); border-color: var(--vurgu); }
+
+.km-izgara { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 12px; margin-bottom: 12px; }
+.km-bolum { min-width: 0; }
+.km-kutu { max-height: 38vh; overflow-y: auto; }
+
+.km-gorev { padding: 8px 10px; margin-bottom: 6px; border: 1px solid var(--cizgi); border-radius: 8px; background: var(--yuzey); }
+.km-gorev-ust { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.km-sure { margin-left: auto; font-family: var(--mono); font-size: 12px; font-variant-numeric: tabular-nums; }
+.km-gorev-baslik { margin-top: 4px; font-size: 13px; overflow-wrap: anywhere; }
+.km-arac { margin-top: 2px; font-family: var(--mono); font-size: 12px; color: var(--vurgu); overflow-wrap: anywhere; }
+.km-gorev-dugmeler { display: flex; gap: 6px; margin-top: 6px; }
+
+.km-akis { list-style: none; margin: 0; padding: 0; max-height: 38vh; overflow-y: auto; font-size: 12px; border: 1px solid var(--cizgi); border-radius: 8px; background: var(--zemin); }
+.km-olay { display: grid; grid-template-columns: 64px minmax(0, max-content) minmax(0, 1fr); gap: 8px; padding: 4px 8px; border-bottom: 1px solid var(--cizgi); }
+.km-olay:last-child { border-bottom: 0; }
+.km-olay time { font-family: var(--mono); color: var(--yazi-soluk); }
+.km-olay span { overflow-wrap: anywhere; }
+.km-olay-bitti strong { color: var(--yesil); }
+.km-olay-hata strong { color: var(--kirmizi); }
+.km-olay-kesildi strong, .km-olay-eklendi strong { color: var(--sari); }
+.km-olay-basladi strong { color: var(--vurgu); }
+.km-olay-arac span { font-family: var(--mono); color: var(--yazi-soluk); }
+
+.km-tablo-kap { max-height: 30vh; }
+.km-tablo { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.km-tablo th, .km-tablo td { padding: 4px 8px; border-bottom: 1px solid var(--cizgi); text-align: right; white-space: nowrap; }
+.km-tablo th[scope="row"], .km-tablo thead th:first-child { text-align: left; font-weight: 600; white-space: normal; overflow-wrap: anywhere; }
+.km-tablo thead th { color: var(--yazi-soluk); font-weight: 600; }
+.km-hata { color: var(--kirmizi); font-weight: 600; }
+
+@media (max-width: 760px) {
+  .km-sayaclar { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .km-izgara { grid-template-columns: minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .km-canli::before { animation: none; }
+}

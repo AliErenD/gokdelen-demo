@@ -12,6 +12,7 @@ import { dosyaRotalari } from './sunucu/rotalar/dosyalar.ts';
 import { evrenRotalari } from './sunucu/rotalar/evren.ts';
 import { gorevRotalari } from './sunucu/rotalar/gorevler.ts';
 import { hafizaRotalari } from './sunucu/rotalar/hafiza.ts';
+import { izlemeRotalari } from './sunucu/rotalar/izleme.ts';
 import { kuralRotalari } from './sunucu/rotalar/kurallar.ts';
 import { olayRotalari } from './sunucu/rotalar/olaylar.ts';
 import { panelRotalari } from './sunucu/rotalar/paneller.ts';
@@ -83,7 +84,7 @@ async function main(): Promise<void> {
   const panel = panelKur({ depo, servis });
   // Önceki oturumdan calisiyor ya da sirada kalan görevler, sunucu açılmadan önce kesildi olur.
   servis.acilistaKesilenleriIsaretle();
-  const rotalar: Rota[] = [...binaRotalari, ...calisanRotalari, ...dosyaRotalari, ...gorevRotalari({ servis, depo }), ...hafizaRotalari, ...kuralRotalari, ...olayRotalari, ...panelRotalari({ panel }), ...yedekRotalari, ...evrenRotalari({ servis, depo })];
+  const rotalar: Rota[] = [...binaRotalari, ...calisanRotalari, ...dosyaRotalari, ...gorevRotalari({ servis, depo }), ...hafizaRotalari, ...kuralRotalari, ...olayRotalari, ...panelRotalari({ panel }), ...yedekRotalari, ...evrenRotalari({ servis, depo }), ...izlemeRotalari({ depo, esZamanliSinir: () => binaOku().ayarlar.esZamanliGorev })];
   const anahtar = anahtarUret();
   const publicKlasoru = fileURLToPath(new URL('../public', import.meta.url));
   const varliklarKlasoru = fileURLToPath(new URL('../varliklar', import.meta.url));

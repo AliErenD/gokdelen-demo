@@ -16,6 +16,7 @@ import { sesKur } from './ucboyut/ses.js';
 import { ustCubukKur } from './ucboyut/ust-cubuk.js';
 import { durumEtiketi, odaBul } from './yardimci.js';
 import { evrenPanelKur } from './evren-panel.js';
+import { kontrolMerkeziKur } from './kontrol-merkezi.js';
 
 const ANAHTAR_YOK_MESAJI = "Gökdelen'i masaüstündeki Gokdelen kısayoluyla aç.";
 const ILK_GOREV_SAYISI = 200;
@@ -60,6 +61,7 @@ let yuklemeler = new Map(); // odaId -> süren istek
 let sonBinaYenileme = 0;
 let ozetZamanlayici = null;
 let evrenPanel = null;
+let kontrolMerkezi = null;
 let evrenZamanlayici = null;
 const EVREN_YENILEME_MS = 60000;
 
@@ -349,6 +351,7 @@ function aracMetni(o) {
 }
 
 function olayIsle(o) {
+  if (kontrolMerkezi !== null) kontrolMerkezi.olay(o);
   if (o.tur === 'gorev' && o.gorev !== null && typeof o.gorev === 'object' && typeof o.gorev.id === 'string') {
     gorevGeldi(o.gorev);
   } else if (o.tur === 'arac' && typeof o.gorevId === 'string') {
@@ -464,6 +467,8 @@ async function basla() {
   document.getElementById('katalog-dugme')?.addEventListener('click', () => katalog.ac());
   evrenPanel = evrenPanelKur(durum, eylem);
   document.getElementById('evren-dugme')?.addEventListener('click', () => evrenPanel.ac());
+  kontrolMerkezi = kontrolMerkeziKur(durum, eylem);
+  document.getElementById('kontrol-dugme')?.addEventListener('click', () => kontrolMerkezi.ac());
 
   try {
     binaUygula(await istek('GET', '/api/bina'));
