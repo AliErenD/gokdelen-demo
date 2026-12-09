@@ -4,47 +4,51 @@ const ATMOSFER_ANAHTAR = 'gokdelen-atmosfer';
 
 const PROFILLER = {
   sabah: {
+    yukseklik: 16, bulaniklik: 6, rayleigh: 1.8, ortamGuc: 0.55, gece: false,
     gok: '#8db8e2',
-    sis: '#a8cae8',
+    sis: '#b9cde0',
     hemiUst: '#e8f3ff',
     hemiAlt: '#6c727a',
-    hemiGuc: 1.25,
+    hemiGuc: 0.42,
     gunesRenk: '#fff0d6',
-    gunesGuc: 2.1,
-    pozlama: 1.18,
+    gunesGuc: 2.7,
+    pozlama: 0.85,
     yildiz: false,
   },
   oglen: {
+    yukseklik: 52, bulaniklik: 3.5, rayleigh: 1.2, ortamGuc: 0.65, gece: false,
     gok: '#78b0e2',
-    sis: '#9ec5e6',
+    sis: '#b4cbe2',
     hemiUst: '#f0f7ff',
     hemiAlt: '#727982',
-    hemiGuc: 1.35,
+    hemiGuc: 0.45,
     gunesRenk: '#fff9eb',
-    gunesGuc: 2.25,
-    pozlama: 1.2,
+    gunesGuc: 3.1,
+    pozlama: 0.82,
     yildiz: false,
   },
   gunbatimi: {
+    yukseklik: 3, bulaniklik: 9, rayleigh: 2.6, ortamGuc: 0.45, gece: false,
     gok: '#3b4f78',
     sis: '#6e657c',
     hemiUst: '#f7c299',
     hemiAlt: '#3b3c4d',
-    hemiGuc: 1.05,
+    hemiGuc: 0.38,
     gunesRenk: '#ffac75',
-    gunesGuc: 2.05,
-    pozlama: 1.18,
+    gunesGuc: 2.3,
+    pozlama: 0.95,
     yildiz: true,
   },
   gece: {
+    yukseklik: -6, bulaniklik: 2, rayleigh: 0.5, ortamGuc: 0.08, gece: true,
     gok: '#142038',
     sis: '#182640',
     hemiUst: '#9ab4de',
     hemiAlt: '#2b3446',
-    hemiGuc: 0.92,
-    gunesRenk: '#dce6f7',
-    gunesGuc: 1.75,
-    pozlama: 1.18,
+    hemiGuc: 0.14,
+    gunesRenk: '#9fb4e0',
+    gunesGuc: 0.35,
+    pozlama: 1,
     yildiz: true,
   },
 };
@@ -69,7 +73,8 @@ function saatProfiliBul(mod) {
   return PROFILLER.gece;
 }
 
-export function atmosferSistemiKur({ scene, renderer, hemiIsik, ayIsigi, yildizlar }) {
+// gokyuzu: gokyuzu.js nesnesi; degisti(p): profil uygulanınca çağrılır (bloom, şehir pencereleri).
+export function atmosferSistemiKur({ scene, renderer, hemiIsik, ayIsigi, yildizlar, gokyuzu, degisti }) {
   let mod = kayitliAtmosfer();
   let sonSaat = -1;
 
@@ -84,6 +89,8 @@ export function atmosferSistemiKur({ scene, renderer, hemiIsik, ayIsigi, yildizl
     ayIsigi.intensity = p.gunesGuc;
     renderer.toneMappingExposure = p.pozlama;
     if (yildizlar) yildizlar.visible = p.yildiz;
+    if (gokyuzu) gokyuzu.ayarla(p);
+    if (degisti) degisti(p);
   }
 
   function ayarla(yeniMod) {

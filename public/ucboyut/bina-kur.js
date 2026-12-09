@@ -1,7 +1,7 @@
 // 2x2 kare gökdelen kurucusu: her fiziksel katta 4 ayrı departman odası,
 // odalar arasında kapılı gerçek bölme duvarları (+ biçiminde) ve tam merkezde cam asansör.
 import { asansorKur } from './asansor.js';
-import { katMimariBilgisi, odaOzelDekorKur } from './departman-dekor.js';
+import { katMimariBilgisi, odaOrtakDekorKur, odaOzelDekorKur } from './departman-dekor.js';
 import { departmanPanoDokusu } from './departman-panolar.js';
 import { ikonikCatiKur, katDisIskeletKur } from './dis-mimari.js';
 import {
@@ -359,6 +359,12 @@ export function binaKur(secenek) {
         }
       }
 
+      // Halı yalnız sert zeminde (parke, beton, ceviz); halı zeminli odada ikinci halı olmaz.
+      if (!ekipOda) {
+        const sert = ['mese', 'beton', 'ceviz'].includes(mimari.zemin);
+        odaOrtakDekorKur({ g, sx, sz, kutu, katOrnek, haliMat: sert ? M.haliKoyu : null, katTema });
+      }
+
       // Odadaki çalışan masaları ve karakterleri (en fazla 6 masa, 2 sıra x 3 sütun).
       const yerlesecek = katCalisanlariniTopla(kat, calisanlar, aktifAdlar, seciliAd);
       const yuzAci = sz > 0 ? 0 : Math.PI;
@@ -485,7 +491,7 @@ export function binaKur(secenek) {
   kok.add(cati);
 
   const asansor = asansorKur(THREE, kok, toplamYuk);
-  const aktifKatIsigi = new THREE.PointLight('#fff1d6', 24, 24, 1.35);
+  const aktifKatIsigi = new THREE.PointLight('#fff1d6', 9, 22, 1.6);
   aktifKatIsigi.position.set(0, LOBI + 2.8, 0);
   kok.add(aktifKatIsigi);
 

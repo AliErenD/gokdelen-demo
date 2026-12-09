@@ -216,6 +216,17 @@ const eylem = {
   kaliteAyarla: (seviye) => {
     if (sahne3D !== null) sahne3D.kaliteAyarla(seviye);
   },
+  // O anki 3D görüntüyü PNG olarak indirir (etiketler resme girmez).
+  fotografCek: async () => {
+    if (sahne3D === null) return;
+    const blob = await sahne3D.fotografCek();
+    if (!blob) return;
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `gokdelen-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.png`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  },
   atmosferAyarla: (mod) => {
     if (sahne3D !== null) sahne3D.atmosferAyarla(mod);
   },

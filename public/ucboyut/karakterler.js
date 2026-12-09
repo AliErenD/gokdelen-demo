@@ -1,6 +1,7 @@
 // Sevimli kübik Claude-Buddy 3D karakter sistemi: yuvarlak köşeli turuncu kafa,
 // göz kırpma, rol şapkaları/gözlükleri/kıyafetleri, hareketli eller, kıvılcım çizgileri
 // ve sessizlik alarmı (C-02, C-03, E-01, P-06). Tamamen prosedürel Three.js (MIT).
+import { isEtiketi } from './is-etiketi.js';
 import { EKIP } from './dokular.js';
 
 export const DURUM_RENK = {
@@ -286,9 +287,9 @@ export function karakterSistemiKur(THREE) {
   const gozGeo = new THREE.CapsuleGeometry(0.028, 0.075, 4, 8);
   const kivilcimGeo = new THREE.CapsuleGeometry(0.016, 0.075, 3, 6);
 
-  const turuncuMat = new THREE.MeshStandardMaterial({ color: '#f09849', roughness: 0.4, metalness: 0.04 });
+  const turuncuMat = new THREE.MeshPhysicalMaterial({ color: '#e8834a', roughness: 0.38, metalness: 0, clearcoat: 0.8, clearcoatRoughness: 0.18, sheen: 0.2 });
   const gozMat = new THREE.MeshBasicMaterial({ color: '#18110d' });
-  const ayakMat = new THREE.MeshStandardMaterial({ color: '#211d1a', roughness: 0.7 });
+  const ayakMat = new THREE.MeshStandardMaterial({ color: '#1a1816', roughness: 0.85 });
   const kivilcimMat = new THREE.MeshBasicMaterial({ color: '#ffc94a', toneMapped: false });
 
   const tumKarakterler = [];
@@ -296,7 +297,7 @@ export function karakterSistemiKur(THREE) {
   function gorunumKur(sarici, ad, katTema) {
     const ic = new THREE.Group();
     const profil = karakterProfiliBul(ad, katTema);
-    const kiyafetMat = new THREE.MeshStandardMaterial({ color: profil.kiyafet, roughness: 0.65 });
+    const kiyafetMat = new THREE.MeshPhysicalMaterial({ color: profil.kiyafet, roughness: 0.78, sheen: 0.6, sheenRoughness: 0.55, sheenColor: profil.kiyafet });
 
     // Ayaklar.
     for (const ax of [-0.11, 0.11]) {
@@ -437,8 +438,10 @@ export function karakterSistemiKur(THREE) {
     r.hedefYuz = r.evYuz;
     if (r.etiket) {
       const sira = yeniDurum === 'sirada' && bilgi.siraNo > 0;
-      r.etiket.textContent = sira ? `${r.ad} · #${bilgi.siraNo} sırada` : r.ad;
+      const is = yeniDurum === 'calisiyor' ? isEtiketi(aracSatiri) : '';
+      r.etiket.textContent = sira ? `${r.ad} · #${bilgi.siraNo} sırada` : is ? `${r.ad} · ${is}` : r.ad;
       r.etiket.classList.toggle('e-sira', sira);
+      r.etiket.classList.toggle('e-is', is !== '');
     }
     if (r.harcamaBar) {
       const oran = Math.max(0.08, Math.min(1, bilgi.yukOrani ?? 0.08));

@@ -126,3 +126,17 @@ export function odaOzelDekorKur(secenek) {
 
   return animasyonlar;
 }
+
+// Her departman odasına ortak dolgu: masa kümesinin altında halı, dış cam boyunca büyük bitkiler,
+// dolapların yanında iki koltuk ve sehpalı oturma köşesi. Kariyerde toplantı masası olduğu için
+// oturma köşesi kurulmaz. Konumlar bina-kur.js'deki masa ızgarasına (x 3.1-8.0, z 2.5-4.9) göre.
+export function odaOrtakDekorKur({ g, sx, sz, kutu, katOrnek, haliMat, katTema }) {
+  if (haliMat) kutu(g, 7.4, 0.012, 4.6, sx * 5.55, 0.346, sz * 3.55, haliMat, false);
+  for (const z of [1.6, 5.2]) katOrnek.ekle('bitki', sx * 9.25, 0.32, sz * z, z, 1.05);
+  katOrnek.ekle('bitki', sx * 1.4, 0.32, sz * 9.2, 0.7, 0.95);
+  if (katTema === 'kariyer') return;
+  const yuz = sz > 0 ? 0 : Math.PI;
+  katOrnek.ekle('koltuk', sx * 2.6, 0.32, sz * 7.9, yuz + sx * 0.5, 0.86);
+  katOrnek.ekle('koltuk', sx * 4.2, 0.32, sz * 7.9, yuz - sx * 0.5, 0.86);
+  katOrnek.ekle('sehpa', sx * 3.4, 0.32, sz * 7.0, 0, 0.8);
+}

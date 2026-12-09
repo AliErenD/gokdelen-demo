@@ -55,6 +55,15 @@ All sample content is invented. `engineering/firmware/cell_frame.c` has two deli
   - "Ölçüler" (Metrics): over the last 1000 tasks, success rate (cancelled tasks not counted), median (p50) run time, p95 run time (hidden under 20 tasks), estimated USD per successful task and the share of input tokens read from cache.
 - "Evren" (Universe): agent mood and seniority computed from finished tasks, a daily log, a calendar, notes that agents suggest, and a small city of linked project folders. Notes become tasks only after you approve them.
 
+### 3D view details
+
+- While a task runs, the robot's name tag gets a green border and says what it is doing, for example "demo-code-reviewer · Okuyor cell_frame.c" ("Okuyor" = reading). It shows the file name only, never the full path.
+- When a task ends, a balloon shows above the robot for 6 seconds: green "Bitti" (done) or red "Hata verdi" (failed).
+- "Fotoğraf" (Photo) downloads the current 3D frame as a PNG. Name tags and balloons are not in the image.
+- "Günün saati" (time of day): "Otomatik" (follows the clock), "Gündüz" (day), "Gün batımı" (sunset), "Gece" (night). It moves the sun and changes the sky. At night city windows and street lamps light up.
+- "Grafik kalitesi" (graphics quality): "Yüksek" (high) turns on ambient occlusion at full samples, bloom and SMAA anti-aliasing, with no frame cap. "Dengeli" (balanced) uses fewer occlusion samples and caps at 45 frames per second. "Pil" (battery) turns these effects and shadows off and caps at 25 frames per second. On 9 December 2026, on an AMD Radeon integrated GPU at 1000x650, "Yüksek" drew 95 frames per second.
+- Floor, parquet, marble, concrete, carpet, grass and asphalt use CC0 photo textures from Poly Haven, loaded from `varliklar/dokular/` with no network access.
+
 ## Give a task
 
 1. Pick a floor and a room.

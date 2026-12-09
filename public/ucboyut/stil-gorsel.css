@@ -1,0 +1,42 @@
+/* Görsel yenileme: robot iş etiketi (E2) ve görev balonu (E5). */
+
+/* Çalışan robotun etiketi her zaman görünür, yeşil kenarlıdır. */
+.e-ad.e-is {
+  opacity: 1;
+  border: 1px solid #3ddc84;
+  color: #dcffe9;
+}
+
+.e-balon {
+  display: inline-block;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 12px;
+  color: #fff;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+  animation: balon-cik 6s ease forwards;
+}
+
+.e-balon-bitti {
+  background: #1f7a4d;
+}
+
+.e-balon-hata {
+  background: #b3261e;
+}
+
+@keyframes balon-cik {
+  0% { opacity: 0; transform: translateY(10px) scale(0.9); }
+  8% { opacity: 1; transform: translateY(0) scale(1); }
+  85% { opacity: 1; transform: translateY(-4px); }
+  100% { opacity: 0; transform: translateY(-14px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .e-balon {
+    animation: none;
+  }
+}

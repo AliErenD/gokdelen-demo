@@ -17,6 +17,17 @@ The interface text is in Turkish. The code comments and identifiers are mostly T
 
 It is a single-user tool. It is not meant to be exposed to a network.
 
+## Screenshots
+
+Taken on 9 December 2026 from this repository's code, "Yüksek" (high) quality, 1440x900, with a mock server and the demo agents. More in [docs/screenshots](docs/screenshots).
+
+![Building by day](docs/screenshots/day-exterior.png)
+
+| Sunset | Night |
+|---|---|
+| ![Sunset](docs/screenshots/sunset-exterior.png) | ![Night](docs/screenshots/night-exterior.png) |
+| ![Room by day](docs/screenshots/day-interior.png) | ![2x2 camera wall](docs/screenshots/camera-wall.png) |
+
 ## Control Center
 
 The "Kontrol Merkezi" (Control Center) window in the top bar is the monitoring and orchestration view:
@@ -90,7 +101,7 @@ npm run kontrol
 
 ### Tests
 
-`npm run kontrol` runs `node --test "tests/**/*.test.ts"`. On the author's machine on 8 December 2026 it ran 226 tests, all passing, in about 7 seconds. Tests that start an agent use a mock CLI, `tests/yardimci/sahte-claude.mjs`, which prints fixed `stream-json` events, so the suite needs no Claude account and no internet access. Server tests point `GOKDELEN_EV` at a temporary folder (`tests/yardimci/gecici.ts`).
+`npm run kontrol` runs `node --test "tests/**/*.test.ts"`. On the author's machine on 9 December 2026 it ran 227 tests, all passing, in about 9 seconds. Tests that start an agent use a mock CLI, `tests/yardimci/sahte-claude.mjs`, which prints fixed `stream-json` events, so the suite needs no Claude account and no internet access. Server tests point `GOKDELEN_EV` at a temporary folder (`tests/yardimci/gecici.ts`).
 
 ### Run the local demo
 
@@ -117,8 +128,8 @@ tests/             node:test suites and the mock Claude CLI
 scripts/           agent and department installers
 ajanlar/           4 sample read-only agents
 demo-workspaces/   invented sample files the demo building points at
-varliklar/         vendored Three.js and CC0 3D models
-docs/              user guide and security checklist
+varliklar/         vendored Three.js and its post-processing modules, CC0 3D models and textures
+docs/              user guide, security checklist and screenshots
 Gokdelen.cmd       double-click launcher
 ```
 
@@ -132,8 +143,8 @@ Gokdelen.cmd       double-click launcher
 
 ## Third-party licenses
 
-- Three.js r170, MIT License. Full text in `varliklar/kutuphane/LICENSE-THREE.txt`.
-- Furniture models from Poly Haven, CC0 1.0.
+- Three.js r170 with its post-processing and Sky modules (from the three@0.170.0 examples), MIT License. Full text in `varliklar/kutuphane/LICENSE-THREE.txt`.
+- Furniture models and photo textures from Poly Haven, CC0 1.0.
 - `RobotExpressive.glb` by Tomás Laulhé (Three.js example asset), CC0 1.0.
 
 Details in [varliklar/LISANSLAR.md](varliklar/LISANSLAR.md).

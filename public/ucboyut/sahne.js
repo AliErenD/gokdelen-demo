@@ -3,25 +3,19 @@
 import { durumEtiketi } from '../yardimci.js';
 import { arayuz3DKur } from './arayuz-3d.js';
 import { atmosferSistemiKur } from './atmosfer.js';
+import { baloncukSistemiKur } from './baloncuk.js';
 import { binaKur } from './bina-kur.js';
 import { duvarCizimYap, gorevYukBilgisi, panelKoreografiEsitle, siraHaritasiKur } from './duvar-ve-panel.js';
 import { efektSistemiKur } from './efektler.js';
 import { evrenSistemiKur } from './evren-3d.js';
+import { gokyuzuKur } from './gokyuzu.js';
+import { islemeKur, kaliteKaydet, kaliteRendererUygula, kayitliKalite } from './isleme.js';
 import { kameraSistemiKur } from './kamera.js';
 import { karakterSistemiKur } from './karakterler.js';
-import { cevreKur, modelleriYukle } from './modeller.js';
+import { cevreKur } from './cevre.js';
+import { modelleriYukle } from './modeller.js';
+import { pbrDokulariYukle } from './pbr-dokular.js';
 import { surukleBirakKur } from './surukle-birak.js';
-
-const KALITE_ANAHTAR = 'gokdelen-kalite';
-
-function kayitliKalite() {
-  try {
-    const k = localStorage.getItem(KALITE_ANAHTAR);
-    return k === 'yuksek' || k === 'pil' ? k : 'dengeli';
-  } catch {
-    return 'dengeli';
-  }
-}
 
 function odakInputtaMi() {
   const e = document.activeElement;
@@ -49,6 +43,8 @@ export function sahne3DKur(kap, durum, eylem, ses, yedek2DGec) {
   let camera = null;
   let duvarKamera = null;
   let ayIsigi = null;
+  let isleme = null;
+  let balonlar = null;
   let controls = null;
   let sablonlar = null;
   let robotSistemi = null;
@@ -188,6 +184,7 @@ export function sahne3DKur(kap, durum, eylem, ses, yedek2DGec) {
       binaVeri.temizle();
       robotSistemi.temizle();
       if (efektler) efektler.temizle();
+      if (balonlar) balonlar.temizle();
     }
     const aktifAdlar = new Set();
     for (const g of durum.gorevler.values()) if (g.durum === 'calisiyor' || g.durum === 'sirada') aktifAdlar.add(g.calisan);
@@ -231,6 +228,7 @@ export function sahne3DKur(kap, durum, eylem, ses, yedek2DGec) {
     camera.updateProjectionMatrix();
     renderer.setSize(w, h);
     etiketRenderer.setSize(w, h);
+    if (isleme) isleme.boyutAyarla(w, h);
   }
 
   function etkilesimleriBagla() {
@@ -373,34 +371,21 @@ export function sahne3DKur(kap, durum, eylem, ses, yedek2DGec) {
       const ogeler = duvarKanallari().slice(duvarSayfa * 4, duvarSayfa * 4 + 4);
       duvarCizimYap({ THREE, renderer, scene, duvarKamera, binaVeri, kameraYoneticisi, kap, ogeler, t, hareketAzalt: hareketAzalt() });
     } else {
-      renderer.render(scene, camera);
+      isleme.ciz(camera);
       etiketRenderer.render(scene, camera);
     }
   }
 
   function kaliteUygula() {
     if (!renderer) return;
-    const dpr = window.devicePixelRatio || 1;
-    if (kalite === 'yuksek') {
-      renderer.setPixelRatio(Math.min(2, dpr));
-      renderer.shadowMap.enabled = true;
-      minKareMs = 0;
-    } else if (kalite === 'pil') {
-      renderer.setPixelRatio(1);
-      renderer.shadowMap.enabled = false;
-      minKareMs = 40;
-    } else {
-      renderer.setPixelRatio(Math.min(1.5, dpr));
-      renderer.shadowMap.enabled = true;
-      minKareMs = 22;
-    }
-    if (ayIsigi) ayIsigi.castShadow = renderer.shadowMap.enabled;
+    minKareMs = kaliteRendererUygula(renderer, kalite, ayIsigi);
+    if (isleme) isleme.kaliteAyarla(kalite);
     boyutGuncelle();
   }
 
   function kaliteAyarla(yeni) {
     kalite = yeni === 'yuksek' || yeni === 'pil' ? yeni : 'dengeli';
-    try { localStorage.setItem(KALITE_ANAHTAR, kalite); } catch { /* depolama kapalı olabilir */ }
+    kaliteKaydet(kalite);
     kaliteUygula();
   }
 
@@ -425,7 +410,7 @@ export function sahne3DKur(kap, durum, eylem, ses, yedek2DGec) {
       renderer.setSize(w, h);
       renderer.shadowMap.enabled = true;
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMapping = THREE.NeutralToneMapping;
       renderer.toneMappingExposure = 1.22;
       renderer.domElement.className = 'sahne-tuval';
       kap.prepend(renderer.domElement);
@@ -443,11 +428,15 @@ export function sahne3DKur(kap, durum, eylem, ses, yedek2DGec) {
 
       scene = new THREE.Scene();
       scene.background = new THREE.Color('#0a1022');
-      scene.fog = new THREE.Fog('#0a1022', 95, 220);
+      scene.fog = new THREE.Fog('#0a1022', 120, 400);
       const pm = new THREE.PMREMGenerator(renderer);
       scene.environment = pm.fromScene(new envMod.RoomEnvironment(), 0.04).texture;
       scene.environmentIntensity = 0.36;
       pm.dispose();
+      const [gokyuzu] = await Promise.all([
+        gokyuzuKur({ THREE, scene, renderer, geceOrtami: scene.environment }),
+        pbrDokulariYukle(THREE, renderer),
+      ]);
 
       camera = new THREE.PerspectiveCamera(36, w / h, 0.1, 400);
       duvarKamera = new THREE.PerspectiveCamera(60, w / h, 0.1, 220);
@@ -460,6 +449,7 @@ export function sahne3DKur(kap, durum, eylem, ses, yedek2DGec) {
       controls.maxPolarAngle = Math.PI * 0.49;
       controls.minDistance = 8;
       controls.maxDistance = 120;
+      isleme = await islemeKur({ THREE, renderer, scene, camera });
 
       const hemiIsik = new THREE.HemisphereLight('#8aa4e6', '#1c243a', 0.72);
       scene.add(hemiIsik);
@@ -472,12 +462,13 @@ export function sahne3DKur(kap, durum, eylem, ses, yedek2DGec) {
       ayIsigi.shadow.normalBias = 0.02;
       scene.add(ayIsigi);
       const cevre = cevreKur(THREE, scene);
-      atmosfer = atmosferSistemiKur({ scene, renderer, hemiIsik, ayIsigi, yildizlar: cevre.yildizlar });
+      atmosfer = atmosferSistemiKur({ scene, renderer, hemiIsik, ayIsigi, yildizlar: cevre.yildizlar, gokyuzu, degisti: (p) => { isleme.geceAyarla(p.gece); cevre.geceAyarla?.(p.gece); } });
 
       const yuklenen = await modelleriYukle(THREE, gltfMod.GLTFLoader);
       sablonlar = yuklenen.sablonlar;
       robotSistemi = karakterSistemiKur(THREE);
       efektler = efektSistemiKur(THREE, scene);
+      balonlar = baloncukSistemiKur(CSS2DObject);
       evren = evrenSistemiKur(THREE, scene, CSS2DObject);
       if (durum.evren) evren.veriAyarla(durum.evren);
       surukleBirakKur({ THREE, kap, domElement: renderer.domElement, camera, binaAl: () => binaVeri, robotSistemiAl: () => robotSistemi, eylem, ses });
@@ -535,11 +526,12 @@ export function sahne3DKur(kap, durum, eylem, ses, yedek2DGec) {
           const renk = olay.ad === 'Glob' || olay.ad === 'Grep' ? '#f5c542' : '#5fd8ff';
           efektler.okumaAkisiTetikle(kaynak, hedef, renk, g.id);
         }
-      } else if (olay.tur === 'gorev' && olay.durumDegisti && olay.gorev?.durum === 'bitti') {
+      } else if (olay.tur === 'gorev' && olay.durumDegisti && (olay.gorev?.durum === 'bitti' || olay.gorev?.durum === 'hata')) {
         const g = olay.gorev;
         const kayit = binaVeri.katKayitlari.find((k) => k.kat.id === g.katId);
         const rob = kayit ? kayit.robotlar.find((r) => r.odaId === g.odaId && r.ad === g.calisan) : null;
-        if (kayit && rob) {
+        if (rob) balonlar.goster(rob.kok, g.durum === 'bitti' ? 'Bitti' : 'Hata verdi', g.durum);
+        if (kayit && rob && g.durum === 'bitti') {
           const masa = new THREE.Vector3(rob.evX, kayit.y0 + 1.2, rob.evZ - 0.8);
           efektler.ciktiAkisiTetikle(masa, kayit.ciktiDolapPoz, kayit.ciktiParlama);
         }
@@ -587,6 +579,7 @@ export function sahne3DKur(kap, durum, eylem, ses, yedek2DGec) {
     duvarAcikMi: () => duvarModu,
     kaliteAyarla,
     kaliteAl: () => kalite,
+    fotografCek: () => (hazir && !duvarModu ? isleme.fotografCek(camera) : Promise.resolve(null)),
     boyutGuncelle,
     hazirMi: () => hazir,
   };

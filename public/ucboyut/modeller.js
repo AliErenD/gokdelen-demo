@@ -1,7 +1,6 @@
 // Yerel CC0 3D model yükleyici, örneklemeli çizim (InstancedMesh) toplayıcısı,
-// Ekip projesi araç maketi ve dış çevre peyzajı.
+// Ekip projesi araç maketi. Dış çevre cevre.js içinde.
 import { gunesPaneliDokusu, EKIP } from './dokular.js';
-import { sehirCepheDokusu } from './malzemeler.js';
 
 const MODEL_KOK = '/varliklar/modeller/';
 const DOSYALAR = [
@@ -114,103 +113,6 @@ export function ornekToplayiciOlustur(THREE, sablonlar) {
 }
 
 // Gerçekçi dış çevre: dairesel yeşil peyzaj parkı, taş meydan, cadde ve pencereli şehir silueti.
-export function cevreKur(THREE, sahne) {
-  const grup = new THREE.Group();
-  const zemin = new THREE.Mesh(
-    new THREE.PlaneGeometry(340, 340),
-    new THREE.MeshStandardMaterial({ color: '#2b323b', roughness: 0.95 }),
-  );
-  zemin.rotation.x = -Math.PI / 2;
-  zemin.receiveShadow = true;
-  grup.add(zemin);
-
-  const mat = (renk, ek) => new THREE.MeshStandardMaterial(Object.assign({ color: renk, roughness: 0.85 }, ek || {}));
-
-  // Dairesel biyofilik peyzaj parkı ve yansıma havuzu kenarı (referans maket ve Burj meydanı ilhamı).
-  const park = new THREE.Mesh(new THREE.CylinderGeometry(28, 28.6, 0.14, 48), mat('#436345', { roughness: 0.92 }));
-  park.position.set(0, 0.07, 0);
-  park.receiveShadow = true;
-  grup.add(park);
-
-  const havuz = new THREE.Mesh(
-    new THREE.RingGeometry(16.8, 18.6, 48),
-    new THREE.MeshStandardMaterial({ color: '#4d7ea0', roughness: 0.14, metalness: 0.35 }),
-  );
-  havuz.rotation.x = -Math.PI / 2;
-  havuz.position.set(0, 0.155, 0);
-  grup.add(havuz);
-
-  // Kare kule etrafında açık renk taş meydan ve 4 yönlü yürüyüş yolları.
-  const kaide = new THREE.Mesh(new THREE.BoxGeometry(25.5, 0.2, 25.5), mat('#c8c3ba', { roughness: 0.72 }));
-  kaide.position.set(0, 0.1, 0);
-  kaide.receiveShadow = true;
-  grup.add(kaide);
-
-  for (const [w, d] of [[68, 4.6], [4.6, 68]]) {
-    const yol = new THREE.Mesh(new THREE.BoxGeometry(w, 0.16, d), mat('#aba79f', { roughness: 0.8 }));
-    yol.position.set(0, 0.08, 0);
-    yol.receiveShadow = true;
-    grup.add(yol);
-  }
-
-  // Ana şehir bulvarı.
-  const bulvar = new THREE.Mesh(new THREE.BoxGeometry(160, 0.04, 8), mat('#242930', { roughness: 0.9 }));
-  bulvar.position.set(0, 0.02, 32);
-  bulvar.receiveShadow = true;
-  grup.add(bulvar);
-
-  // Dairesel park çevresinde katmanlı gerçekçi ağaçlar (InstancedMesh).
-  const agacKonumlari = [];
-  for (let i = 0; i < 16; i++) {
-    const a = (i / 16) * Math.PI * 2 + 0.18;
-    const r = i % 2 === 0 ? 22.5 : 25.5;
-    if (Math.abs(Math.cos(a)) < 0.18 || Math.abs(Math.sin(a)) < 0.18) continue;
-    agacKonumlari.push([Math.cos(a) * r, Math.sin(a) * r]);
-  }
-  const govdeIm = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.2, 0.28, 1.8, 7), mat('#594333'), agacKonumlari.length);
-  const tacIm = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1.45, 1), mat('#3a613e', { roughness: 0.9 }), agacKonumlari.length);
-  govdeIm.castShadow = true;
-  tacIm.castShadow = true;
-  const k = new THREE.Object3D();
-  agacKonumlari.forEach(([x, z], i) => {
-    k.position.set(x, 1.0, z); k.scale.setScalar(1); k.updateMatrix(); govdeIm.setMatrixAt(i, k.matrix);
-    k.position.set(x, 2.75, z); k.scale.set(1, 1.2, 1); k.updateMatrix(); tacIm.setMatrixAt(i, k.matrix);
-  });
-  grup.add(govdeIm, tacIm);
-
-  // Çevre şehir kuleleri (gerçekçi pencere dokulu yüksek gökdelen silueti).
-  const bloklar = [
-    [-44, -36, 10, 26, 10], [-28, -44, 11, 34, 11], [30, -40, 10, 30, 10],
-    [46, -28, 12, 24, 12], [-50, 8, 10, 22, 11], [50, 12, 11, 28, 10],
-    [-36, -58, 13, 42, 12], [10, -60, 12, 38, 12], [44, -52, 12, 36, 12],
-    [-44, 38, 10, 20, 10], [44, 40, 11, 22, 10],
-  ];
-  const sehirMat = new THREE.MeshStandardMaterial({ map: sehirCepheDokusu(THREE), roughness: 0.55, metalness: 0.25 });
-  const sehirIm = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), sehirMat, bloklar.length);
-  bloklar.forEach(([x, z, w, h, d], i) => {
-    k.position.set(x, h / 2, z);
-    k.scale.set(w, h, d);
-    k.updateMatrix();
-    sehirIm.setMatrixAt(i, k.matrix);
-  });
-  grup.add(sehirIm);
-
-  // Yıldızlar (yalnız gece/alacakaranlıkta görünür).
-  const yp = [];
-  for (let i = 0; i < 550; i++) {
-    const t = Math.random() * Math.PI * 2;
-    const p = Math.random() * 0.44 * Math.PI;
-    yp.push(Math.cos(t) * Math.cos(p) * 195, Math.sin(p) * 195 + 16, Math.sin(t) * Math.cos(p) * 195);
-  }
-  const yg = new THREE.BufferGeometry();
-  yg.setAttribute('position', new THREE.Float32BufferAttribute(yp, 3));
-  const yildizlar = new THREE.Points(yg, new THREE.PointsMaterial({ color: '#e6eefc', size: 0.5, transparent: true, opacity: 0.6 }));
-  grup.add(yildizlar);
-
-  sahne.add(grup);
-  return { grup, yildizlar };
-}
-
 // Ekip projesi odası için stilize güneş enerjili araç sergi maketi.
 export function aracMaketiKur(THREE) {
   const grup = new THREE.Group();

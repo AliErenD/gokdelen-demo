@@ -39,6 +39,7 @@ export function ustCubukKur(durum, eylem, ses, modDegisti) {
   const duvarDugme = document.getElementById('duvar-dugme');
   const atmosferSec = document.getElementById('atmosfer-sec');
   const kaliteSec = document.getElementById('kalite-sec');
+  const fotografDugme = document.getElementById('fotograf-dugme');
 
   let mod = kayitliMod();
   let cekmeceAcik = false;
@@ -60,6 +61,7 @@ export function ustCubukKur(durum, eylem, ses, modDegisti) {
     duvarDugme.hidden = !ucD;
     atmosferSec.hidden = !ucD;
     kaliteSec.hidden = !ucD;
+    fotografDugme.hidden = !ucD;
     cekmeceDugme.hidden = !ucD;
     ustKatEkle.hidden = !ucD;
     ustAyarlar.hidden = !ucD;
@@ -161,6 +163,7 @@ export function ustCubukKur(durum, eylem, ses, modDegisti) {
   duvarDugme.addEventListener('click', () => eylem.duvarDegistir());
   atmosferSec.addEventListener('change', () => eylem.atmosferAyarla(atmosferSec.value));
   kaliteSec.addEventListener('change', () => eylem.kaliteAyarla(kaliteSec.value));
+  fotografDugme.addEventListener('click', () => eylem.fotografCek());
 
   siniflariUygula();
 

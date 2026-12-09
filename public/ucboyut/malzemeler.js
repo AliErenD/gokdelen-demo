@@ -1,5 +1,7 @@
 // Gerçekçi mimari PBR doku üreticisi: meşe parke, koyu ceviz, dokuma ofis halısı,
-// brüt beton, traverten taş, akustik ahşap lambri ve dış şehir pencere cepheleri.
+// brüt beton, traverten taş, akustik ahşap lambri. Dış şehir cepheleri cevre.js içinde.
+
+import { pbrUygula } from './pbr-dokular.js';
 
 function dokuOlustur(THREE, tuval, tekrarX = 1, tekrarY = 1) {
   const t = new THREE.CanvasTexture(tuval);
@@ -106,23 +108,6 @@ function lambriDokuYap(THREE) {
   return dokuOlustur(THREE, c, 3, 1);
 }
 
-export function sehirCepheDokusu(THREE) {
-  const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 512;
-  const ctx = c.getContext('2d');
-  ctx.fillStyle = '#2a3342';
-  ctx.fillRect(0, 0, 256, 512);
-  for (let y = 12; y < 500; y += 26) {
-    for (let x = 10; x < 246; x += 22) {
-      const h = (x * 37 + y * 17) % 13;
-      ctx.fillStyle = h < 3 ? '#d8ccb2' : h < 6 ? '#7b8fa8' : '#3a4659';
-      ctx.fillRect(x, y, 14, 15);
-    }
-  }
-  return dokuOlustur(THREE, c, 1, 1);
-}
-
 // Tüm binanın paylaştığı gerçekçi mimari malzeme havuzu (düşük bellek, yüksek gerçekçilik).
 export function mimariMalzemelerKur(THREE) {
   const dokular = {
@@ -176,8 +161,23 @@ export function mimariMalzemelerKur(THREE) {
     }),
   };
 
+  // Fotoğraf tabanlı PBR dokuları (yüklendiyse). Tekrar sayısı 9.75 m'lik oda zeminine göre.
+  const pbrKopyalar = [];
+  pbrUygula(malzemeler.mese, 'parke', 3, 3, pbrKopyalar, { renk: '#f2e6d8' });
+  pbrUygula(malzemeler.ceviz, 'ceviz', 2, 2, pbrKopyalar, { renk: '#b08a6c' });
+  pbrUygula(malzemeler.traverten, 'mermer', 3, 3, pbrKopyalar, { renk: '#f4efe6', normalGuc: 0.4 });
+  pbrUygula(malzemeler.beton, 'beton', 3, 3, pbrKopyalar, { renk: '#b9b9b6' });
+  pbrUygula(malzemeler.karbonZemin, 'beton', 3, 3, pbrKopyalar, { renk: '#5a5d61' });
+  for (const ad of ['haliKoyu', 'haliTas', 'haliLacivert', 'haliAda', 'haliBordo', 'haliZeytin']) {
+    pbrUygula(malzemeler[ad], 'hali', 4, 4, pbrKopyalar, { renkKoru: true, normalGuc: 0.55 });
+  }
+  for (const ad of ['sivaAcik', 'sivaTas', 'lambri']) {
+    pbrUygula(malzemeler[ad], 'siva', 2, 1, pbrKopyalar, { renkKoru: true, normalGuc: 0.35 });
+  }
+
   function temizle() {
     for (const d of Object.values(dokular)) d.dispose();
+    for (const d of pbrKopyalar) d.dispose();
     for (const m of Object.values(malzemeler)) m.dispose();
   }
 
