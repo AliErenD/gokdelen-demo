@@ -5,9 +5,9 @@ import { markdownCiz } from './markdown.js';
 import { panelGorunumKur } from './panel-gorunum.js';
 import { bosalt, durumRozeti, el, maliyetMetni, odaEtiketi, sayiMetni, tokenToplami, zamanMetni } from './yardimci.js';
 
-// Spec §6.4: Terminalde Claude Code'un kendi izin soruları devreye girer. Metin değişmez.
+// Terminal ajanın konuşmasını sürdürmez, görevin klasöründe yeni bir oturum açar.
 const DUZELT_BILGISI = 'Düzeltme gönderildi, kural olarak sınıflanıyor.';
-const TERMINAL_UYARISI = "Terminalde Claude Code'un kendi izinleri geçerli olur. Dosya değiştirmek gibi işlemler sana sorulacak.";
+const TERMINAL_UYARISI = "Terminalde görevin klasöründe yeni bir Claude Code oturumu açılır. Ajanın bu görevdeki konuşması oraya taşınmaz. Claude her işlem için senden izin ister ve internete çıkamaz.";
 
 export function sonucPanelKur(durum, eylem) {
   const bos = document.getElementById('sonuc-bos');
@@ -100,7 +100,7 @@ export function sonucPanelKur(durum, eylem) {
     kopyalaDugme.hidden = !metinVar;
     gorunumDugme.hidden = !metinVar || !mdKap;
     gorunumDugme.textContent = bicimli ? 'Düz metin' : 'Biçimli';
-    terminalDugme.hidden = g.sessionId === null;
+    terminalDugme.hidden = aktif;
     gezginDugme.hidden = g.ciktiDosyasi === null;
     devirDugme.hidden = g.durum !== 'bitti' || (g.sonuc || '').trim() === '';
     panelDugme.hidden = g.panelId === null;

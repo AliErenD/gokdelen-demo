@@ -6,8 +6,9 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { claudeBul } from '../src/claude/bul.ts';
 import { argumanlarKur } from '../src/claude/argumanlar.ts';
-import { SatirAyirici, assistantKullanim, olayaCevir, olaylaraCevir } from '../src/claude/akis.ts';
-import { calistir } from '../src/claude/calistir.ts';
+import { ajanOrtami } from '../src/claude/ajanOrtami.ts';
+import { SatirAyirici, assistantKullanim, gorunmezTemizle, olayaCevir, olaylaraCevir } from '../src/claude/akis.ts';
+import { calistir, initKontrol, surumEski } from '../src/claude/calistir.ts';
 import type { AkisOlayi, Ayarlar, CalistirSonuc } from '../src/tipler.ts';
 
 const sahte = fileURLToPath(new URL('./yardimci/sahte-claude.mjs', import.meta.url));
@@ -76,8 +77,8 @@ test('claudeBul önce ayarlardaki yolu, dosya yoksa eklentiyi, sonra PATH\'i den
   assert.equal(pathIle(bos, () => claudeBul(ayarlar, bos)), null);
 });
 
-test('argumanlarKur --system-prompt ve --no-session-persistence içermez, tools Read,Glob,Grep, allowedTools Read,Glob,Grep ve disallowedTools listesini tam içerir', () => {
-  const a = argumanlarKur({ calisan: 'Electrical Engineer', ek: 'Türkçe yaz. "tırnak" $x', model: 'sonnet', ekKlasorler: ['C:\\a b', 'D:\\c'], butceUsd: 1.5 });
+test('argumanlarKur tam bayrak listesini sırasıyla verir: salt okur araçlar, mcp yasağı, kullanıcı ayarları, hook kapalı, dontAsk, tur sınırı', () => {
+  const a = argumanlarKur({ calisan: 'Electrical Engineer', ek: 'Türkçe yaz. "tırnak" $x', model: 'sonnet', klasorler: ['C:\\a b', 'D:\\c'], butceUsd: 1.5, maxTurns: 60 });
   assert.deepEqual(a, [
     '-p',
     '--output-format', 'stream-json',
@@ -87,29 +88,91 @@ test('argumanlarKur --system-prompt ve --no-session-persistence içermez, tools 
     '--model', 'sonnet',
     '--tools', 'Read,Glob,Grep',
     '--allowedTools', 'Read,Glob,Grep',
-    '--disallowedTools', 'Bash,Write,Edit,NotebookEdit,WebFetch,WebSearch,Agent',
+    '--disallowedTools', 'Bash,Write,Edit,NotebookEdit,WebFetch,WebSearch,Agent,mcp__*',
     '--add-dir', 'C:\\a b',
     '--add-dir', 'D:\\c',
     '--max-budget-usd', '1.5',
     '--strict-mcp-config',
+    '--setting-sources', 'user',
+    '--settings', '{"disableAllHooks":true,"disableClaudeAiConnectors":true,"permissions":{"blockReadsOutsideWorkingDirectories":true}}',
+    '--disable-slash-commands',
+    '--permission-mode', 'dontAsk',
+    '--permission-prompts', 'none',
+    '--max-turns', '60',
   ]);
-  for (const yasak of ['--system-prompt', '--no-session-persistence', '--dangerously-skip-permissions', '--permission-mode', '--resume']) {
+  for (const yasak of ['--system-prompt', '--no-session-persistence', '--dangerously-skip-permissions', '--resume', '--agents', 'bypassPermissions']) {
     assert.ok(!a.includes(yasak), yasak);
   }
 });
 
-test('argumanlarKur model boşsa --model eklemez, ek klasör yoksa --add-dir eklemez', () => {
-  const a = argumanlarKur({ calisan: 'x', ek: 'y', model: '', ekKlasorler: [], butceUsd: 1 });
+test('argumanlarKur model boşsa --model eklemez, klasör yoksa --add-dir eklemez', () => {
+  const a = argumanlarKur({ calisan: 'x', ek: 'y', model: '', klasorler: [], butceUsd: 1, maxTurns: 5 });
   assert.ok(!a.includes('--model'));
   assert.ok(!a.includes('--add-dir'));
 });
 
-test('argumanlarKur resume verilince --resume <id> ekler ve diğer bayrakları korur', () => {
-  const a = argumanlarKur({ calisan: 'x', ek: 'y', model: '', ekKlasorler: [], butceUsd: 1, resume: 'abc-123' });
-  assert.deepEqual(a.slice(-2), ['--resume', 'abc-123']);
+test('argumanlarKur proje ajanı dosyasını --agents ile, resume değerini en sonda verir', () => {
+  const a = argumanlarKur({ calisan: 'x', ek: 'y', model: '', klasorler: [], butceUsd: 1, maxTurns: 5, ajanDosyasi: 'C:\\t\\x.json', resume: 'abc-123' });
+  assert.deepEqual(a.slice(-4), ['--agents', 'C:\\t\\x.json', '--resume', 'abc-123']);
   assert.equal(a[a.indexOf('--agent') + 1], 'x');
   assert.ok(a.includes('--strict-mcp-config'));
-  assert.ok(a.includes('--tools'));
+});
+
+test('surumEski ve initKontrol: eski sürüm, mcp aracı ve fazladan araç reddedilir', () => {
+  assert.equal(surumEski('2.1.339'), false);
+  assert.equal(surumEski('2.1.400'), false);
+  assert.equal(surumEski('2.2.0'), false);
+  assert.equal(surumEski('3.0.0'), false);
+  assert.equal(surumEski('2.1.338'), true);
+  assert.equal(surumEski('1.9.999'), true);
+  assert.equal(surumEski('bozuk'), true);
+  const izinli = ['Read', 'Glob', 'Grep'];
+  assert.equal(initKontrol({ surum: '2.1.339', araclar: ['Read', 'Glob', 'Grep'], mcpSunuculari: 0 }, izinli), null);
+  assert.equal(initKontrol({ surum: null, araclar: [], mcpSunuculari: 0 }, izinli), null);
+  assert.match(initKontrol({ surum: '2.1.300', araclar: [], mcpSunuculari: 0 }, izinli) ?? '', /sürümü eski/);
+  assert.match(initKontrol({ surum: '2.1.339', araclar: ['Read', 'mcp__x__y'], mcpSunuculari: 0 }, izinli) ?? '', /MCP/);
+  assert.match(initKontrol({ surum: '2.1.339', araclar: ['Read'], mcpSunuculari: 1 }, izinli) ?? '', /MCP/);
+  assert.match(initKontrol({ surum: '2.1.339', araclar: ['Read', 'Bash'], mcpSunuculari: 0 }, izinli) ?? '', /Bash/);
+});
+
+test('ajanOrtami izin listesi dışındaki değişkenleri atar, CLAUDE.md ve hafızayı kapatır', () => {
+  const env = ajanOrtami({ Path: 'C:\\x', USERPROFILE: 'C:\\u', GITHUB_TOKEN: 'gizli', AWS_SECRET_ACCESS_KEY: 'gizli', CLAUDECODE: '1', CLAUDE_CONFIG_DIR: 'C:\\c', ANTHROPIC_API_KEY: 'k', SAHTE_SENARYO: 'x' });
+  assert.equal(env.Path, 'C:\\x');
+  assert.equal(env.USERPROFILE, 'C:\\u');
+  assert.equal(env.CLAUDE_CONFIG_DIR, 'C:\\c');
+  assert.equal(env.ANTHROPIC_API_KEY, 'k');
+  assert.equal(env.SAHTE_SENARYO, 'x');
+  for (const yok of ['GITHUB_TOKEN', 'AWS_SECRET_ACCESS_KEY', 'CLAUDECODE']) assert.equal(env[yok], undefined, yok);
+  assert.equal(env.CLAUDE_CODE_DISABLE_CLAUDE_MDS, '1');
+  assert.equal(env.CLAUDE_CODE_DISABLE_AUTO_MEMORY, '1');
+  assert.equal(env.ENABLE_CLAUDEAI_MCP_SERVERS, 'false');
+});
+
+test('calistir init satırında mcp aracı görünce süreci durdurur ve güvenlik hatası döner', async () => {
+  const c = await sahteCalistir('yavas', { env: { SAHTE_ARAC: 'mcp__gmail__send' }, zamanAsimiMs: 20000 });
+  assert.equal(c.sonuc.durum, 'hata');
+  assert.equal(c.sonuc.guvenlik, true);
+  assert.match(c.sonuc.hataMesaji ?? '', /MCP/);
+  assert.throws(() => process.kill(c.pid, 0));
+});
+
+test('calistir eski claude sürümünde açılışta durur', async () => {
+  const c = await sahteCalistir('basarili', { env: { SAHTE_SURUM: '2.0.1' } });
+  assert.equal(c.sonuc.durum, 'hata');
+  assert.equal(c.sonuc.guvenlik, true);
+  assert.match(c.sonuc.hataMesaji ?? '', /2\.0\.1/);
+  assert.equal(c.olaylar.filter((e) => e.tur === 'sonuc').length, 0);
+});
+
+test('gorunmezTemizle sıfır genişlikli, yön denetimi ve etiket karakterlerini atar, Türkçe harflere dokunmaz', () => {
+  const gizli = 'Tamam\u200B\u200E\u202Eşğüİı\u2066\uFEFF\u{E0041}\u{E0042}\u2060.';
+  assert.equal(gorunmezTemizle(gizli), 'Tamamşğüİı.');
+  const satir = JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: 'a\u200Bb\u{E0049}c', usage: {} });
+  const o = olaylaraCevir(satir)[0];
+  assert.ok(o !== undefined && o.tur === 'sonuc');
+  assert.equal(o.metin, 'abc');
+  const metinSatiri = JSON.stringify({ type: 'assistant', message: { id: 'm', content: [{ type: 'text', text: 'x\u202Ey' }] } });
+  assert.deepEqual(olaylaraCevir(metinSatiri), [{ tur: 'metin', metin: 'xy' }]);
 });
 
 test('SatirAyirici bölünmüş satırı birleştirir', () => {
@@ -195,7 +258,7 @@ test('assistantKullanim message.id ve usage alanlarını eşler, eksik alan 0 ol
 
 interface Calisma { sonuc: CalistirSonuc; olaylar: AkisOlayi[]; pid: number }
 
-async function sahteCalistir(senaryo: string, secenek: { cwd?: string; stdin?: string; args?: string[]; zamanAsimiMs?: number; env?: Record<string, string> } = {}): Promise<Calisma> {
+async function sahteCalistir(senaryo: string, secenek: { cwd?: string; stdin?: string; args?: string[]; zamanAsimiMs?: number; env?: Record<string, string>; izinli?: string[] } = {}): Promise<Calisma> {
   const eski: Record<string, string | undefined> = {};
   const ortam = { SAHTE_SENARYO: senaryo, ...secenek.env };
   for (const [k, v] of Object.entries(ortam)) {
@@ -211,6 +274,7 @@ async function sahteCalistir(senaryo: string, secenek: { cwd?: string; stdin?: s
       stdin: secenek.stdin ?? 'merhaba',
       zamanAsimiMs: secenek.zamanAsimiMs ?? 20000,
       olay: (e) => olaylar.push(e),
+      izinliAraclar: secenek.izinli ?? ['Read', 'Grep', 'Glob'],
     });
     return { sonuc: await c.bitti, olaylar, pid: c.pid };
   } finally {
@@ -302,7 +366,7 @@ test('calistir zaman aşımında durum zamanAsimi, süreç kapanmış', async ()
 
 test('calistir iptal edilince süreç ağacı kapanır ve hata olarak "Görev iptal edildi." döner', async () => {
   process.env.SAHTE_SENARYO = 'yavas';
-  const c = calistir({ komut: { dosya: process.execPath, onArgs: [sahte] }, args: [], cwd: yeniKlasor('cwd'), stdin: 'x', zamanAsimiMs: 30000, olay: () => {} });
+  const c = calistir({ komut: { dosya: process.execPath, onArgs: [sahte] }, args: [], cwd: yeniKlasor('cwd'), stdin: 'x', zamanAsimiMs: 30000, olay: () => {}, izinliAraclar: ['Read', 'Grep', 'Glob'] });
   delete process.env.SAHTE_SENARYO;
   await new Promise((coz) => setTimeout(coz, 500));
   c.iptal();
@@ -326,7 +390,7 @@ test('calistir result satırı geldikten sonra iptal edilirse cevap bitti olarak
   process.env.SAHTE_SENARYO = 'sonra-asili';
   let sonucGeldi = false;
   const c = calistir({
-    komut: { dosya: process.execPath, onArgs: [sahte] }, args: [], cwd: yeniKlasor('cwd'), stdin: 'x', zamanAsimiMs: 30000,
+    komut: { dosya: process.execPath, onArgs: [sahte] }, args: [], cwd: yeniKlasor('cwd'), stdin: 'x', zamanAsimiMs: 30000, izinliAraclar: ['Read', 'Grep', 'Glob'],
     olay: (e) => {
       if (e.tur === 'sonuc') sonucGeldi = true;
     },
@@ -343,7 +407,7 @@ test('calistir result satırı geldikten sonra iptal edilirse cevap bitti olarak
 });
 
 test('calistir başlatılamayan komutta çökmeden hata sonucu verir', async () => {
-  const c = calistir({ komut: { dosya: join(kok, 'yok', 'claude.exe'), onArgs: [] }, args: [], cwd: kok, stdin: 'x', zamanAsimiMs: 5000, olay: () => {} });
+  const c = calistir({ komut: { dosya: join(kok, 'yok', 'claude.exe'), onArgs: [] }, args: [], cwd: kok, stdin: 'x', zamanAsimiMs: 5000, olay: () => {}, izinliAraclar: [] });
   const sonuc = await c.bitti;
   assert.equal(sonuc.durum, 'hata');
   assert.ok(sonuc.hataMesaji);

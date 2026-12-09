@@ -16,7 +16,7 @@ import { sesKur } from './ucboyut/ses.js';
 import { ustCubukKur } from './ucboyut/ust-cubuk.js';
 import { durumEtiketi, odaBul } from './yardimci.js';
 import { evrenPanelKur } from './evren-panel.js';
-import { kontrolMerkeziKur } from './kontrol-merkezi.js';
+import { kontrolMerkeziKur, kotaMetni } from './kontrol-merkezi.js';
 
 const ANAHTAR_YOK_MESAJI = "Gökdelen'i masaüstündeki Gokdelen kısayoluyla aç.";
 const ILK_GOREV_SAYISI = 200;
@@ -228,6 +228,13 @@ const eylem = {
       // Hata durumunda görev durumu bir sonraki SSE olayında eşitlenir.
     }
   },
+  // Kontrol Merkezi "Yeniden dene" ve "Sürdür". Hata mesajını çağıran gösterir.
+  gorevYenidenAc: async (id, tur) => {
+    const yol = tur === 'surdur' ? 'surdur' : 'yeniden';
+    const sonuc = await istek('POST', `/api/gorevler/${encodeURIComponent(id)}/${yol}`, {});
+    if (sonuc.gorev) gorevGeldi(sonuc.gorev);
+    return sonuc.gorev;
+  },
   devirPenceresiAc: (gorev) => devirDiyalog.ac(gorev),
   evrakDevret: async ({ kaynakKatId, hedefKatId, hedefOdaId, hedefCalisan, metin }) => {
     await odaSec(hedefKatId, hedefOdaId, hedefCalisan);
@@ -350,8 +357,18 @@ function aracMetni(o) {
   return ozet === '' ? `Çalışıyor: ${o.ad}` : `${o.ad}: ${ozet}`;
 }
 
+// Kota bandı: kuyruk durduysa saatini, sınıra yaklaşıldıysa uyarıyı gösterir.
+function kotaBandi(k) {
+  const bant = document.getElementById('kota-bant');
+  if (bant === null) return;
+  const metin = kotaMetni(k);
+  bant.textContent = metin;
+  bant.hidden = metin === '';
+}
+
 function olayIsle(o) {
   if (kontrolMerkezi !== null) kontrolMerkezi.olay(o);
+  if (o.tur === 'kota') kotaBandi(o);
   if (o.tur === 'gorev' && o.gorev !== null && typeof o.gorev === 'object' && typeof o.gorev.id === 'string') {
     gorevGeldi(o.gorev);
   } else if (o.tur === 'arac' && typeof o.gorevId === 'string') {
@@ -372,6 +389,7 @@ async function gorevleriYukle() {
   gorevleriEkle(sonuc.gorevler);
   const o = await istek('GET', '/api/ozet');
   durum.ozet = o;
+  if (o.kota) kotaBandi(o.kota);
   sekmeBasligi();
 }
 

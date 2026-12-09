@@ -50,6 +50,9 @@ All sample content is invented. `engineering/firmware/cell_frame.c` has two deli
 - "3D Ofis": the building as a 3D scene (Three.js). Click a floor label to fly the camera in, click a robot to give that agent a task.
 - "2D Liste": the same data as plain lists. Left: floors. Middle: rooms, agent cards and recent tasks of the room. Right: the selected task's result.
 - "Kontrol Merkezi" (Control Center): all rooms on one screen while it happens. Counters at the top ("çalışıyor" running against the limit, "sırada" queued, today's tasks, tokens, cost, "başarı oranı" success rate). "Aktif görevler" lists running and queued tasks with a live timer; "Aç" opens one, "İptal" stops it and the next queued task starts. "Canlı olay akışı" is the live event feed. "Ajanlar" is a per-agent table over the last 1000 tasks. The window does not call Claude and does not show task text or results, only task titles.
+  - "Seni bekleyen" (Waiting on you): failed or interrupted tasks. "Yeniden dene" (Retry) opens a new task with the same text; "Sürdür" (Resume) continues an interrupted one. A task drops off the list once it has a retry or continuation.
+  - Silent agent: if a running task sends no tool call or text for 90 seconds, a line under it says how long the agent has been silent. Use "İptal" if it is stuck.
+  - "Ölçüler" (Metrics): over the last 1000 tasks, success rate (cancelled tasks not counted), median (p50) run time, p95 run time (hidden under 20 tasks), estimated USD per successful task and the share of input tokens read from cache.
 - "Evren" (Universe): agent mood and seniority computed from finished tasks, a daily log, a calendar, notes that agents suggest, and a small city of linked project folders. Notes become tasks only after you approve them.
 
 ## Give a task
@@ -66,9 +69,9 @@ Result buttons:
 - "Devam et" (Continue): ask a follow-up in the same conversation.
 - "Düzelt" (Correct): tell the agent what was wrong. The note also goes through a small Haiku call that decides whether it is a permanent rule for this agent or a one-off.
 - "Çıktı dosyasını göster": open the output file in Explorer.
-- "Terminalde aç": open the same conversation in Windows Terminal. Claude Code's own permission prompts apply there; Gokdelen does not watch that window.
+- "Terminalde aç": open a new Claude Code session in Windows Terminal, in the task's folder. The agent's conversation is not carried over. Claude asks before every action there (permission mode `manual`) and cannot use the internet (WebFetch and WebSearch are off). Gokdelen does not watch that window.
 
-"İnceleme paneli" (Review panel) sends the same question to 2 to 6 agents, then one agent writes a combined summary.
+"İnceleme paneli" (Review panel) sends the same question to 2 to 6 agents, then one agent writes a combined summary with three headings: "Uyuşulan noktalar" (agreement, with how many members agreed), "Ayrılıklar" (disagreement, with who said what) and "Öncelikli eylemler" (priority actions). The member picker shows how many Claude calls the panel will make. Two or three members are enough for most work; above three, Gokdelen asks for confirmation before sending.
 
 ## Rules and settings
 
@@ -80,6 +83,7 @@ Result buttons:
 - budget per task in USD: default 1, passed to Claude Code as `--max-budget-usd`,
 - timeout in minutes: default 15,
 - default model: Sonnet,
+- sounds: which events play a sound ("Görev başladı" task started, "Görev bitti" task done, "Görev hata verdi" task failed). Done and failed are on by default. This choice is stored in the browser. The "Ses" button in the top bar mutes all of them.
 - path to `claude.exe`: leave empty to auto-detect.
 
 ## Where data lives
@@ -91,6 +95,9 @@ Everything is under `%LOCALAPPDATA%\gokdelen`, or under `GOKDELEN_EV` if set:
 - `veri\gokdelen.db`: task history (SQLite),
 - `veri\oturum.json`: port and session key of the running server, deleted on shutdown,
 - `ciktilar\`: task results as Markdown,
+- `ajan-calisma\`: the empty folder agent processes start in,
+- `veri\ajan-tanimlari\`: short-lived agent definition files for room agents, deleted after each run,
+- `tarayici-profili\`: the separate Edge profile the app window opens with,
 - `log\sunucu.log`: server log. It holds event names, task IDs, durations and token counts. It does not hold task text, results or the session key.
 
 There is no automatic backup. Copy the folder by hand if you need one.
@@ -99,13 +106,31 @@ There is no automatic backup. Copy the folder by hand if you need one.
 
 Each "Gönder", "Devam et" and resume is one Claude Code call. "Düzelt" is two calls. A review panel is one call per member plus one for the summary. Browsing, picking files, reading results and editing the building do not call Claude.
 
-Each call also loads your global Claude Code configuration (`CLAUDE.md`, hooks), so even a one-line question can use around 20,000 tokens.
+Agent calls no longer load your global `CLAUDE.md`, auto memory or hooks (see "How agents run"). Claude Code's own system prompt is still loaded. The token count of a short question after this change was not measured.
+
+## Usage limit and retries
+
+When Claude reports that the usage limit is reached (on Pro, the 5-hour window), the task does not fail. It goes back to the queue, and the queue starts no new task until the reset time. The top bar shows a band such as "Kuyruk 14:30'a kadar durdu (Claude kullanım sınırı)" (queue paused until 14:30). Near the limit it shows "Claude kullanım sınırına yaklaşıldı". A task is sent back this way at most 3 times.
+
+A temporary network or Anthropic server error (for example "overloaded", 529) is retried at most twice, after 5 and 20 seconds. Budget overruns, timeouts and security stops are not retried.
+
+This was tested with the mock CLI only, not against a real usage limit.
+
+## How agents run
+
+- The agent starts in an empty Gokdelen folder (`ajan-calisma`), not in the room folder. The room folders are added with read access. A room's `.claude/settings.json`, hooks, MCP config and `CLAUDE.md` therefore do not load. In the private project on 8 December 2026, a SessionStart hook placed in a room folder ran under the old layout and did not run under the new one.
+- The agent can only use Read, Glob and Grep, and cannot read files outside the room folders (`permissions.blockReadsOutsideWorkingDirectories`). Hooks, claude.ai connectors and MCP tools are off. If an MCP tool or any tool outside that list shows up when the agent starts, the task stops at once.
+- Only the environment variables Claude needs reach the agent process (PATH, user folders, `CLAUDE_*` and `ANTHROPIC_*`, proxy settings). Other apps' keys do not.
+- A task can run at most 60 turns.
+- Invisible characters (zero-width spaces, bidi controls, tag characters) are removed from the answer.
+- Claude Code 2.1.339 or newer is required. With an older version the task stops at start.
+- For a task started before this version, "Devam et" cannot resume the old conversation, because it was saved under the room folder. A new conversation is opened and the earlier question and answer are added to the top of the message.
 
 ## Troubleshooting
 
 - The page does not open: check that the server window is running, then start it again.
 - The server window closes right away: run `node src\baslat.ts` in a terminal to see the error. A broken `bina.json` is reported with the field path, for example `katlar[1].odalar[0].klasorler boş olamaz.` ("folders cannot be empty"). Gokdelen never overwrites a broken file.
-- Every task fails: Claude Code may be missing, signed out, or at its usage limit. The last lines of `log\sunucu.log` show the task ID, status and error type.
+- Every task fails: Claude Code may be missing, signed out or older than 2.1.339. A usage limit pauses the queue instead (see "Usage limit and retries"). The last lines of `log\sunucu.log` show the task ID, status and error type.
 
 ## Known issues
 

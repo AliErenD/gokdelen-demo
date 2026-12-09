@@ -132,18 +132,9 @@ function istek(yontem: string, adres: string, govde?: unknown): Promise<{ kod: n
 }
 
 test('terminalKomutu boşluklu cwd\'yi tek argüman olarak verir', () => {
-  const k = terminalKomutu({ cwd: 'C:\\Users\\Ali Veli\\Masaüstü\\CV 2027', claude: 'C:\\Program Files\\claude.exe', sessionId: OTURUM });
+  const k = terminalKomutu({ cwd: 'C:\\Users\\Ali Veli\\Masaüstü\\CV 2027', claude: 'C:\\Program Files\\claude.exe' });
   assert.equal(k.dosya, 'wt.exe');
-  assert.deepEqual(k.args, ['-d', 'C:\\Users\\Ali Veli\\Masaüstü\\CV 2027', 'C:\\Program Files\\claude.exe', '--resume', OTURUM]);
-});
-
-test('geçersiz sessionId reddedilir ve süreç başlamaz', () => {
-  const s = sahteBaslatici();
-  const kotu = ['', 'abc', 'ABCDEF12-3456', '7ea9d95c; calc', '7ea9d95c --dangerously-skip-permissions', '../../x1234567', `${'a'.repeat(65)}`, '7ea9d95c\n'];
-  for (const sessionId of kotu) {
-    assert.throws(() => terminalAc({ cwd: oda1, claude: CLAUDE, sessionId }, { baslat: s.baslat, wtBul: () => WT }), (e: unknown) => e instanceof DogrulamaHatasi && e.kod === 400, sessionId);
-  }
-  assert.equal(s.cagrilar.length, 0);
+  assert.deepEqual(k.args, ['-d', 'C:\\Users\\Ali Veli\\Masaüstü\\CV 2027', 'C:\\Program Files\\claude.exe', '--permission-mode', 'manual', '--disallowedTools', 'WebFetch,WebSearch']);
 });
 
 test('cwd ya da claude yolunda noktalı virgül varsa reddedilir (wt.exe komut ayırıcısı)', () => {
@@ -167,7 +158,7 @@ test('terminalAc wt.exe\'yi kabuksuz, ayrık ve CLAUDECODE olmadan başlatır, u
   assert.equal(s.cagrilar.length, 1);
   const c = s.cagrilar[0]!;
   assert.equal(c.dosya, WT);
-  assert.deepEqual(c.args, ['-d', oda1, CLAUDE, '--resume', OTURUM]);
+  assert.deepEqual(c.args, ['-d', oda1, CLAUDE, '--permission-mode', 'manual', '--disallowedTools', 'WebFetch,WebSearch']);
   assert.equal(c.secenek.shell, false);
   assert.equal(c.secenek.detached, true);
   assert.equal(c.secenek.stdio, 'ignore');
@@ -228,14 +219,14 @@ test('gezgindeGoster ciktilar içindeki dosya için explorer.exe /select, ile a�
   assert.equal(c.unref, 1);
 });
 
-test('sessionId\'siz görev için terminal rotası 400 döner', async () => {
+test('oturumu olmayan görevde de terminal açılır, --resume hiç verilmez', async () => {
   const g = gorev({ sessionId: null });
   depo.ekle(g);
   const once = sahte.cagrilar.length;
   const r = await istek('POST', `/api/gorevler/${g.id}/terminal`, {});
-  assert.equal(r.kod, 400);
-  assert.equal(typeof r.veri.hata, 'string');
-  assert.equal(sahte.cagrilar.length, once);
+  assert.equal(r.kod, 200);
+  assert.equal(sahte.cagrilar.length, once + 1);
+  assert.ok(!sahte.cagrilar[once]!.args.includes('--resume'));
 });
 
 test('henüz bitmemiş görev için terminal rotası 400 döner', async () => {
@@ -258,7 +249,7 @@ test('terminal rotası tamam döner ve wt.exe doğru argümanlarla çağrılır'
   assert.equal(sahte.cagrilar.length, once + 1);
   const c = sahte.cagrilar[once]!;
   assert.equal(c.dosya, WT);
-  assert.deepEqual(c.args, ['-d', oda1, CLAUDE, '--resume', OTURUM]);
+  assert.deepEqual(c.args, ['-d', oda1, CLAUDE, '--permission-mode', 'manual', '--disallowedTools', 'WebFetch,WebSearch']);
 });
 
 test('terminal rotası: bilinmeyen görev 404, klasörü odadan çıkmış görev 400', async () => {

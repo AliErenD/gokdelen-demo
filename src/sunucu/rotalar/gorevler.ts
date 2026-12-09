@@ -121,21 +121,19 @@ export function gorevRotalari(s: { servis: Servis; depo: GorevDeposu; terminal?:
       },
     },
     {
-      // Aynı konuşmayı Windows Terminal'de açar. Orada Claude Code'un kendi izinleri geçerlidir.
+      // Görevin klasöründe Windows Terminal'de yeni bir Claude Code oturumu açar (ajanın oturumu sürdürülmez).
       yontem: 'POST',
       desen: /^\/api\/gorevler\/([^/]+)\/terminal$/,
       isle: async (ctx) => {
         nesne(await ctx.govde());
         const g = gorevAl(depo, ctx);
-        if (g.sessionId === null) throw new DogrulamaHatasi('Bu görevin oturumu yok, terminalde açılamaz.');
-        // Çalışan görevle aynı oturumu bir de terminalde açmak konuşmayı bozabilir.
         if (g.durum === 'sirada' || g.durum === 'calisiyor') throw new DogrulamaHatasi('Görev henüz bitmedi.');
         const { bina, oda } = odaHazirla(g.odaId);
         kapsamKontrol(g, oda, 'terminalde açılamaz');
         // Claude yolu her istekte yeniden aranır, önbelleğe alınmaz.
         const claude = (terminal.claudeBul ?? claudeYoluBul)(bina.ayarlar);
         if (claude === null) throw new DogrulamaHatasi('Claude Code bulunamadı. Ayarlardan Claude yolunu gir.');
-        terminalAc({ cwd: g.cwd, claude, sessionId: g.sessionId }, terminal);
+        terminalAc({ cwd: g.cwd, claude }, terminal);
         ctx.json(200, { tamam: true });
       },
     },
@@ -154,7 +152,15 @@ export function gorevRotalari(s: { servis: Servis; depo: GorevDeposu; terminal?:
       yontem: 'GET',
       desen: /^\/api\/ozet$/,
       isle: async (ctx) => {
-        ctx.json(200, depo.bugunOzet());
+        ctx.json(200, { ...depo.bugunOzet(), kota: servis.kotaDurumu() });
+      },
+    },
+    {
+      yontem: 'POST',
+      desen: /^\/api\/gorevler\/([^/]+)\/yeniden$/,
+      isle: async (ctx) => {
+        nesne(await ctx.govde());
+        ctx.json(201, { gorev: servis.yenidenDene(idOku(ctx)) });
       },
     },
   ];

@@ -6,16 +6,19 @@ import { kuralEkle } from '../ogrenme/kurallar.ts';
 import { siniflaCalistir, siniflaCevap } from '../ogrenme/sinifla.ts';
 import { odaCalisanlari } from '../calisanlar/tarayici.ts';
 import { MODELLER } from '../calisanlar/yeni.ts';
-import { argumanlarKur } from '../claude/argumanlar.ts';
+import { ajanCalismaKlasoru, oturumAjanKlasorundeMi, projeAjaniDosyasi, projeAjaniDosyasiSil } from '../claude/ajanOrtami.ts';
+import { ARACLAR, argumanlarKur } from '../claude/argumanlar.ts';
 import { calistir } from '../claude/calistir.ts';
 import { DogrulamaHatasi, metin as metinDogrula, secim } from '../sunucu/dogrula.ts';
 import { sunucuLogu } from '../sunucu/http.ts';
 import { yolOdadaMi } from '../sunucu/yolKontrol.ts';
 import { yayinla } from '../sunucu/sse.ts';
 import type { SseOlayi } from '../sunucu/sse.ts';
-import type { Ayarlar, Bina, CalistirSonuc, Gorev, Kat, Kullanim, Oda } from '../tipler.ts';
+import type { Ayarlar, Bina, CalistirSonuc, Calisan, Gorev, Kat, Kullanim, Oda } from '../tipler.ts';
 import { ciktiYaz } from './cikti.ts';
 import type { GorevDeposu } from './db.ts';
+import { GECICI_BEKLEMELER, GECICI_DENEME_SINIRI, KOTA_DENEME_SINIRI, KOTA_VARSAYILAN_BEKLEME_MS, bosKota, hataSinifi } from './dayaniklilik.ts';
+import type { KotaDurumu } from './dayaniklilik.ts';
 import { Kuyruk } from './kuyruk.ts';
 import { promptEki } from './prompt.ts';
 
@@ -44,6 +47,10 @@ export interface ServisSecenekleri {
   komutBul: () => { dosya: string; onArgs: string[] } | null;
   yayin?: (olay: SseOlayi) => void;
   sinir?: () => number;
+  // Oturum ajan klasöründe kayıtlı mı (--resume ile sürdürülebilir mi). Testler değiştirir.
+  oturumVarMi?: (sessionId: string) => boolean;
+  // Geçici hatada yeniden deneme öncesi beklemeler (ms). Testler kısaltır.
+  geciciBeklemeler?: readonly number[];
 }
 
 export interface Servis {
@@ -61,12 +68,17 @@ export interface Servis {
   panelGorevVer(girdi: PanelGorevGirdisi): Gorev;
   // panelId taşıyan bir görev bittiğinde (bitti ya da hata) çağrılacak işlev. Tek dinleyici.
   panelDinle(fn: (g: Gorev) => void): void;
+  // Hata ile bitmiş görevi aynı metinle yeniden sıraya koyar.
+  yenidenDene(id: string): Gorev;
+  kotaDurumu(): KotaDurumu;
   kuyruk: Kuyruk;
 }
 
 // Bir görevin çalışma anındaki ayarları. Görev açılırken sabitlenir.
 interface Calisma {
-  ekKlasorler: string[];
+  // Odanın bütün klasörleri, --add-dir ile verilir.
+  klasorler: string[];
+  calisanTanimi: Calisan;
   butceUsd: number;
   zamanAsimiMs: number;
   modelArgumani: string;
@@ -77,6 +89,9 @@ const CLAUDE_YOK = 'Claude Code bulunamadı. Ayarlardan Claude yolunu gir.';
 const ZAMAN_ASIMI = 'Görev zaman aşımına uğradı.';
 const BEKLENMEYEN = 'Görev çalıştırılırken beklenmeyen bir hata oldu.';
 const SURDUR_MESAJI = 'Kaldığın yerden devam et.';
+// Döngüye giren bir ajanı durdurur. Her araç çağrısı bir tur sayılır.
+export const AJAN_TUR_SINIRI = 60;
+const SONUC_OZET_SINIRI = 8000;
 export const METIN_SINIRI = 20000;
 export const DOSYA_SINIRI = 20;
 export const DOSYA_BASLIGI = '\n\nİncelenecek dosyalar:\n';
@@ -155,6 +170,8 @@ function ayarlardanSinir(): number {
 
 export function servisKur(s: ServisSecenekleri): Servis {
   const { depo, komutBul } = s;
+  const oturumVarMi = s.oturumVarMi ?? oturumAjanKlasorundeMi;
+  const beklemeler = s.geciciBeklemeler ?? GECICI_BEKLEMELER;
   const yayin = s.yayin ?? yayinla;
   const kuyruk = new Kuyruk(s.sinir ?? ayarlardanSinir);
   const iptaller = new Map<string, () => void>();
@@ -162,6 +179,54 @@ export function servisKur(s: ServisSecenekleri): Servis {
   const ogrenmeler = new Set<Promise<void>>();
   let kapali = false;
   let panelDinleyici: ((g: Gorev) => void) | null = null;
+  let kota = bosKota();
+  const denemeler = new Map<string, { gecici: number; kota: number }>();
+
+  function kotaDurumu(): KotaDurumu {
+    return { ...kota, duraklamaBitis: kuyruk.duraklamaBitis };
+  }
+
+  function kotaYayinla(): void {
+    const k = kotaDurumu();
+    yayin({ tur: 'kota', durum: k.durum, sifirlanma: k.sifirlanma, duraklamaBitis: k.duraklamaBitis });
+  }
+
+  // Akıştaki rate_limit_event. Durum değişince arayüze duyurulur.
+  function kotaGeldi(k: { durum: string; sifirlanma: number | null }): void {
+    const degisti = k.durum !== kota.durum;
+    kota = { ...kota, durum: k.durum, sifirlanma: k.sifirlanma };
+    if (degisti) kotaYayinla();
+  }
+
+  // Kota ya da geçici hatada görev yeniden sıraya girer. Görev "sirada" görünür.
+  function yenidenSirala(id: string, c: Calisma, sinif: 'kota' | 'gecici', r: CalistirSonuc): void {
+    const sayac = denemeler.get(id) ?? { gecici: 0, kota: 0 };
+    sayac[sinif] += 1;
+    denemeler.set(id, sayac);
+    depo.guncelle(id, { durum: 'sirada', baslama: null, sessionId: c.resume ?? null });
+    gorevDuyur(id);
+    sunucuLogu('gorev-yeniden', `id=${id} sinif=${sinif} deneme=${sayac[sinif]}`);
+    const is = (): Promise<void> => isYurut(id, c);
+    if (sinif === 'kota') {
+      const bitis = r.kota?.sifirlanma !== null && r.kota?.sifirlanma !== undefined && r.kota.sifirlanma > Date.now() ? r.kota.sifirlanma : Date.now() + KOTA_VARSAYILAN_BEKLEME_MS;
+      kuyruk.duraklat(bitis);
+      kotaYayinla();
+      kuyruk.basaEkle(is);
+      return;
+    }
+    const z = setTimeout(() => {
+      if (!kapali) kuyruk.ekle(is);
+    }, beklemeler[sayac.gecici - 1] ?? beklemeler[beklemeler.length - 1] ?? 0);
+    z.unref();
+  }
+
+  function yenidenDene(id: string): Gorev {
+    const ust = depo.al(id);
+    if (ust === null) throw new DogrulamaHatasi('Görev bulunamadı.', 404);
+    if (ust.durum !== 'hata') throw new DogrulamaHatasi('Yalnız hata ile biten görev yeniden denenebilir.');
+    // Devam görevi üst görevin oturumunu sürdürür; kök görev baştan çalışır.
+    return ebeveyndenAc(ust, ust.metin, ust.ustGorevId !== null ? ust.sessionId : null);
+  }
 
   function gorevDuyur(id: string): void {
     const g = depo.al(id);
@@ -211,7 +276,8 @@ export function servisKur(s: ServisSecenekleri): Servis {
     const m = modelSec(model, calisan.model, bina.ayarlar);
     const g = yeniGorev({ katId: kat.id, odaId: oda.id, calisan: calisan.ad, metin: tamMetin, cwd, model: m.kayit, sessionId: null, ustGorevId: null });
     return kuyrugaAl(g, {
-      ekKlasorler: oda.klasorler.slice(1),
+      klasorler: oda.klasorler,
+      calisanTanimi: calisan,
       butceUsd: bina.ayarlar.gorevButcesiUsd,
       zamanAsimiMs: bina.ayarlar.zamanAsimiDakika * 60000,
       modelArgumani: m.arguman,
@@ -232,7 +298,8 @@ export function servisKur(s: ServisSecenekleri): Servis {
     g.panelId = girdi.panelId;
     g.ciktiDosyasi = girdi.ciktiDosyasi;
     return kuyrugaAl(g, {
-      ekKlasorler: oda.klasorler.slice(1),
+      klasorler: oda.klasorler,
+      calisanTanimi: calisan,
       butceUsd: bina.ayarlar.gorevButcesiUsd,
       zamanAsimiMs: bina.ayarlar.zamanAsimiDakika * 60000,
       modelArgumani: m.arguman,
@@ -241,10 +308,19 @@ export function servisKur(s: ServisSecenekleri): Servis {
 
   // Ebeveyn görevden yeni bir görev açar. `resume` verilirse oturum sürdürülür, verilmezse
   // `metin` sıfırdan yeni bir çalıştırma olur.
-  function ebeveyndenAc(ust: Gorev, metin: string, resume: string | null): Gorev {
+  function ebeveyndenAc(ust: Gorev, metinGirdisi: string, resumeGirdisi: string | null): Gorev {
     const { bina, kat, oda } = odaHazirla(ust.odaId);
     kapsamKontrol(ust, oda);
-    const cwd = klasorAnahtari(ust.cwd);
+    const calisan = odaCalisanlari(oda).calisanlar.find((c) => c.ad === ust.calisan);
+    if (calisan === undefined) throw new DogrulamaHatasi('Bu görevin çalışanı artık odada değil, devam edilemez.');
+    let metin = metinGirdisi;
+    let resume = resumeGirdisi;
+    // Eski sürümde oda klasöründe açılmış oturum burada bulunmaz. O zaman yeni oturum açılır ve
+    // önceki soru ile cevap mesajın başına eklenir.
+    if (resume !== null && !oturumVarMi(resume)) {
+      metin = baglamliMetin(ust, metin);
+      resume = null;
+    }
     const g = yeniGorev({
       katId: kat.id, odaId: oda.id, calisan: ust.calisan, metin, cwd: ust.cwd, model: ust.model,
       sessionId: resume, ustGorevId: ust.ustGorevId ?? ust.id,
@@ -255,7 +331,8 @@ export function servisKur(s: ServisSecenekleri): Servis {
       g.ciktiDosyasi = ust.ciktiDosyasi;
     }
     const c: Calisma = {
-      ekKlasorler: oda.klasorler.filter((k) => klasorAnahtari(k) !== cwd),
+      klasorler: oda.klasorler,
+      calisanTanimi: calisan,
       butceUsd: bina.ayarlar.gorevButcesiUsd,
       zamanAsimiMs: bina.ayarlar.zamanAsimiDakika * 60000,
       // Kayıtlı ad bilinen bir model değilse ajan kendi modeliyle çalışır.
@@ -263,6 +340,11 @@ export function servisKur(s: ServisSecenekleri): Servis {
     };
     if (resume !== null) c.resume = resume;
     return kuyrugaAl(g, c);
+  }
+
+  function baglamliMetin(ust: Gorev, mesaj: string): string {
+    const cevap = ust.sonuc.length > SONUC_OZET_SINIRI ? `${ust.sonuc.slice(0, SONUC_OZET_SINIRI)}\n[kısaltıldı]` : ust.sonuc;
+    return `Önceki görevin sorusu:\n${ust.metin}\n\nO görevde verdiğin cevap:\n${cevap}\n\nYeni mesaj:\n${mesaj}`;
   }
 
   function devamEt(id: string, mesaj: string): Gorev {
@@ -413,26 +495,32 @@ export function servisKur(s: ServisSecenekleri): Servis {
     const baslangic = Date.now();
     depo.guncelle(id, { durum: 'calisiyor', baslama: baslangic });
     gorevDuyur(id);
+    let ajanDosyasi: string | null = null;
     try {
       const komut = komutBul();
       if (komut === null) {
         bitir(id, baslangic, 'hata', CLAUDE_YOK, null, false, 'claude-yok');
         return;
       }
+      ajanDosyasi = projeAjaniDosyasi(c.calisanTanimi, id);
       const args = argumanlarKur({
         calisan: g.calisan,
-        ek: promptEki(g.katId, g.calisan),
+        ek: `${promptEki(g.katId, g.calisan)}\n\nOda klasörleri (dosyaları bu klasörlerde ara):\n${c.klasorler.join('\n')}`,
         model: c.modelArgumani,
-        ekKlasorler: c.ekKlasorler,
+        klasorler: c.klasorler,
         butceUsd: c.butceUsd,
-        resume: c.resume,
+        maxTurns: AJAN_TUR_SINIRI,
+        ...(ajanDosyasi === null ? {} : { ajanDosyasi }),
+        ...(c.resume === undefined ? {} : { resume: c.resume }),
       });
       const surec = calistir({
         komut,
         args,
-        cwd: g.cwd,
+        cwd: ajanCalismaKlasoru(),
         stdin: g.metin,
         zamanAsimiMs: c.zamanAsimiMs,
+        izinliAraclar: ARACLAR.split(','),
+        kota: kotaGeldi,
         olay: (e) => {
           // Canlı metin parçaları yalnız yayınlanır, veritabanına yazılmaz.
           if (e.tur === 'baslangic') {
@@ -455,12 +543,24 @@ export function servisKur(s: ServisSecenekleri): Servis {
         iptalEdilenler.delete(id);
         return;
       }
+      if (r.durum !== 'bitti') {
+        const sinif = hataSinifi(r);
+        const sayac = denemeler.get(id) ?? { gecici: 0, kota: 0 };
+        if ((sinif === 'kota' && sayac.kota < KOTA_DENEME_SINIRI) || (sinif === 'gecici' && sayac.gecici < GECICI_DENEME_SINIRI)) {
+          yenidenSirala(id, c, sinif, r);
+          return;
+        }
+      }
+      denemeler.delete(id);
       if (r.durum === 'bitti') bitir(id, baslangic, 'bitti', r.metin, r, true, null);
       else if (r.durum === 'zamanAsimi') bitir(id, baslangic, 'hata', ZAMAN_ASIMI, r, false, 'zaman-asimi');
+      else if (r.guvenlik === true) bitir(id, baslangic, 'hata', r.hataMesaji ?? 'Güvenlik kontrolü görevi durdurdu.', r, false, 'guvenlik');
       else bitir(id, baslangic, 'hata', r.metin !== '' ? r.metin : (r.hataMesaji ?? 'Görev hata ile bitti.'), r, r.metin !== '', 'claude-hatasi');
     } catch (e) {
       sunucuLogu('gorev-hatasi', `id=${id} hata=${e instanceof Error ? e.name : 'bilinmeyen'}`);
       if (!kapali) bitir(id, baslangic, 'hata', BEKLENMEYEN, null, false, 'beklenmeyen');
+    } finally {
+      projeAjaniDosyasiSil(ajanDosyasi);
     }
   }
 
@@ -468,5 +568,5 @@ export function servisKur(s: ServisSecenekleri): Servis {
     panelDinleyici = fn;
   }
 
-  return { gorevVer, panelGorevVer, panelDinle, devamEt, duzelt, ogrenmeBekle, surdur, iptalEt, acilistaKesilenleriIsaretle, hepsiniDurdur, kuyruk };
+  return { gorevVer, panelGorevVer, panelDinle, devamEt, duzelt, ogrenmeBekle, surdur, iptalEt, acilistaKesilenleriIsaretle, hepsiniDurdur, yenidenDene, kotaDurumu, kuyruk };
 }

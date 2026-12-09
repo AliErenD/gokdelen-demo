@@ -164,6 +164,20 @@ test('oda içindeki Türkçe adlı dosya kabul edilir', () => {
   assert.equal(yolOdadaMi(notKlasoru, oda([notKlasoru])), realpathSync.native(notKlasoru));
 });
 
+test('NTFS akışı, aygıt adı, sonda nokta ya da boşluk, \\\\?\\ ve \\\\.\\ önekli yollar reddedilir; 8.3 kısa ad uzun ada çözülür', () => {
+  const dosya = join(notKlasoru, 'Ödev 1.pdf');
+  const o = oda([notKlasoru]);
+  writeFileSync(`${dosya}:gizli`, 'akış');
+  for (const kotu of [`${dosya}:gizli`, `${dosya}::$DATA`, join(notKlasoru, 'CON'), join(notKlasoru, 'nul.txt'), join(notKlasoru, 'COM1'), `${dosya}.`, `${dosya} `, `\\\\?\\${dosya}`, `\\\\.\\${dosya}`, '\\\\localhost\\C$\\Windows']) {
+    assert.equal(yolOdadaMi(kotu, o), null, kotu);
+  }
+  const uzun = join(notKlasoru, 'uzun-dosya-adi-deneme.txt');
+  writeFileSync(uzun, 'z');
+  const kisa = execFileSync('powershell.exe', ['-NoProfile', '-Command', `(New-Object -ComObject Scripting.FileSystemObject).GetFile('${uzun}').ShortPath`]).toString().trim();
+  // 8.3 adları kapalı bir diskte kısa ad uzun adla aynı gelir, test yine geçerlidir.
+  assert.equal(yolOdadaMi(kisa, o), realpathSync.native(uzun));
+});
+
 test('..\\ ile odadan çıkan yol reddedilir', () => {
   const sir = join(disKlasor, 'sir.txt');
   assert.equal(yolOdadaMi(sir, oda([notKlasoru])), null);

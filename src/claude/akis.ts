@@ -28,10 +28,25 @@ export interface SonucBilgisi {
   maliyetUsd: number | null;
 }
 
+// system/init satırından güvenlik kontrolü için gerekenler.
+export interface InitBilgisi {
+  surum: string | null;
+  araclar: string[];
+  mcpSunuculari: number;
+}
+
+// rate_limit_event. sifirlanma milisaniyedir (akışta Unix saniyesi gelir), bilinmiyorsa null.
+export interface KotaBilgisi {
+  durum: string;
+  sifirlanma: number | null;
+}
+
 export interface SatirBilgisi {
   olaylar: AkisOlayi[];
   assistant: { id: string; kullanim: Kullanim } | null;
   sonuc: SonucBilgisi | null;
+  init?: InitBilgisi;
+  kota?: KotaBilgisi;
 }
 
 type Nesne = Record<string, unknown>;
@@ -71,7 +86,7 @@ function assistantOlaylari(mesaj: Nesne): AkisOlayi[] {
   for (const blok of mesaj.content) {
     if (!nesneMi(blok)) continue;
     if (blok.type === 'text' && typeof blok.text === 'string') {
-      olaylar.push({ tur: 'metin', metin: blok.text });
+      olaylar.push({ tur: 'metin', metin: gorunmezTemizle(blok.text) });
     } else if (blok.type === 'tool_use' && typeof blok.name === 'string') {
       olaylar.push({ tur: 'arac', ad: blok.name, ozet: aracOzeti(blok.name, blok.input) });
     }
@@ -80,10 +95,20 @@ function assistantOlaylari(mesaj: Nesne): AkisOlayi[] {
   return olaylar;
 }
 
+// Görünmez karakterler: sıfır genişlikli boşluk ve birleştiriciler (U+200B-U+200F), yön denetimi
+// (U+202A-U+202E, U+2066-U+2069), görünmez işleçler (U+2060-U+2064), BOM (U+FEFF) ve etiket bloğu
+// (U+E0000-U+E007F). Bir dosyaya gizlenmiş talimat cevaba bu karakterlerle sızabilir; ekranda görünmez
+// ama özet ya da devir belgesiyle başka bir ajana geçer. Cevaptan atılır.
+const GORUNMEZ = /[\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF\u{E0000}-\u{E007F}]/gu;
+
+export function gorunmezTemizle(metin: string): string {
+  return metin.replace(GORUNMEZ, '');
+}
+
 function sonucCoz(j: Nesne): SonucBilgisi {
   const hata = j.is_error === true;
   let metin = '';
-  if (typeof j.result === 'string') metin = j.result;
+  if (typeof j.result === 'string') metin = gorunmezTemizle(j.result);
   else if (Array.isArray(j.errors)) metin = j.errors.filter((e) => typeof e === 'string').join('\n');
   return {
     subtype: typeof j.subtype === 'string' ? j.subtype : null,
@@ -109,11 +134,22 @@ export function satiriCoz(satir: string): SatirBilgisi | null {
     if (j.subtype === 'init' && typeof j.session_id === 'string') {
       bilgi.olaylar.push({ tur: 'baslangic', sessionId: j.session_id });
     }
+    if (j.subtype === 'init') {
+      bilgi.init = {
+        surum: typeof j.claude_code_version === 'string' ? j.claude_code_version : null,
+        araclar: Array.isArray(j.tools) ? j.tools.filter((t): t is string => typeof t === 'string') : [],
+        mcpSunuculari: Array.isArray(j.mcp_servers) ? j.mcp_servers.length : 0,
+      };
+    }
   } else if (j.type === 'assistant' && nesneMi(j.message)) {
     bilgi.olaylar = assistantOlaylari(j.message);
     if (typeof j.message.id === 'string' && nesneMi(j.message.usage)) {
       bilgi.assistant = { id: j.message.id, kullanim: kullanimCevir(j.message.usage) };
     }
+  } else if (j.type === 'rate_limit_event' && nesneMi(j.rate_limit_info)) {
+    const r = j.rate_limit_info;
+    const saniye = typeof r.resetsAt === 'number' && Number.isFinite(r.resetsAt) && r.resetsAt > 0 ? r.resetsAt : null;
+    bilgi.kota = { durum: typeof r.status === 'string' ? r.status : '', sifirlanma: saniye === null ? null : saniye * 1000 };
   } else if (j.type === 'result') {
     bilgi.sonuc = sonucCoz(j);
     bilgi.olaylar.push({ tur: 'sonuc', metin: bilgi.sonuc.metin, hata: bilgi.sonuc.hata, kullanim: bilgi.sonuc.kullanim, maliyetUsd: bilgi.sonuc.maliyetUsd });

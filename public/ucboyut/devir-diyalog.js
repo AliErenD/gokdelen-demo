@@ -1,6 +1,27 @@
 // Bitmiş bir görev çıktısını cam asansörle başka bir kata ve çalışana devretme penceresi (I-04).
 import { bosalt, el } from '../yardimci.js';
 
+const SORU_SINIRI = 1500;
+
+// Devir belgesi: Soru, Cevap, Kararlar ve varsayımlar, Okunan dosyalar, Açık sorular, İstek.
+// Okunan dosyalar ajanın cevabındaki "Okunan:" satırından alınır. Boş başlıkları sahibi doldurur.
+export function devirBelgesi({ katAd, calisan, soru, cevap }, sinir) {
+  const ham = (cevap || '').trim();
+  const parca = ham.length > sinir ? `${ham.slice(0, sinir)}\n...(kısaltıldı)` : ham;
+  const s = (soru || '').trim();
+  const soruParca = s.length > SORU_SINIRI ? `${s.slice(0, SORU_SINIRI)}\n...(kısaltıldı)` : s;
+  const okunan = ham.split(/\r?\n/).filter((l) => /^\s*\**Okunan\**\s*:/i.test(l)).map((l) => l.replace(/^\s*\**Okunan\**\s*:\s*/i, '').trim()).filter((l) => l !== '');
+  return [
+    `Devir belgesi (${katAd} / ${calisan})`,
+    '## Soru', soruParca,
+    '## Cevap', parca,
+    '## Kararlar ve varsayımlar', '',
+    '## Okunan dosyalar', okunan.length > 0 ? okunan.join('\n') : 'belirtilmedi',
+    '## Açık sorular', '',
+    '## İstek', '',
+  ].join('\n');
+}
+
 export function devirDiyaloguKur(durum, eylem) {
   let kaynakGorev = null;
 
@@ -77,10 +98,8 @@ export function devirDiyaloguKur(durum, eylem) {
       return;
     }
     const sinir = Number(boyutSec.value) || 4000;
-    const ham = (kaynakGorev.sonuc || '').trim();
-    const parca = ham.length > sinir ? `${ham.slice(0, sinir)}\n...(kısaltıldı)` : ham;
     const kaynakKatAd = durum.bina?.katlar.find((k) => k.id === kaynakGorev.katId)?.ad ?? kaynakGorev.katId;
-    const hazirMetin = `Önceki görev çıktısı (${kaynakKatAd} / ${kaynakGorev.calisan}):\n---\n${parca}\n---\nİstek: `;
+    const hazirMetin = devirBelgesi({ katAd: kaynakKatAd, calisan: kaynakGorev.calisan, soru: kaynakGorev.metin, cevap: kaynakGorev.sonuc }, sinir);
     diyalog.close();
     await eylem.evrakDevret({
       kaynakKatId: kaynakGorev.katId,

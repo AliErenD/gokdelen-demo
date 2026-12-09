@@ -1,5 +1,6 @@
+import { ajanCalismaKlasoru } from '../claude/ajanOrtami.ts';
+import { AJAN_AYARLARI } from '../claude/argumanlar.ts';
 import { calistir } from '../claude/calistir.ts';
-import { evKlasoru } from '../yollar.ts';
 
 // Spec §8: düzeltme notunu ayrı, kısa ve araçsız bir Haiku çağrısı sınıflar.
 
@@ -10,7 +11,7 @@ const ZAMAN_ASIMI_MS = 60000;
 const KURAL_SINIRI = 300;
 // Hiçbir araç yok: --tools '' araç listesini boşaltır, okuma araçları ayrıca yasaklanır.
 // --agent, --allowedTools, --append-system-prompt ve --system-prompt bilerek yok.
-const YASAKLI_ARACLAR = 'Bash,Write,Edit,NotebookEdit,WebFetch,WebSearch,Agent,Read,Glob,Grep';
+const YASAKLI_ARACLAR = 'Bash,Write,Edit,NotebookEdit,WebFetch,WebSearch,Agent,Read,Glob,Grep,mcp__*';
 const YONERGE =
   'Aşağıda bir görevin başlığı ve proje sahibinin sonuca yazdığı düzeltme notu var. ' +
   'Not, ileride bu çalışanın yapacağı her görevde geçerli olması gereken kalıcı bir kural mı, ' +
@@ -23,7 +24,9 @@ export function siniflaIstem(not: string, gorevBasligi: string): { args: string[
   const args = [
     '-p', '--output-format', 'stream-json', '--verbose', '--model', 'haiku',
     '--tools', '', '--disallowedTools', YASAKLI_ARACLAR,
-    '--strict-mcp-config', '--max-budget-usd', '0.05',
+    '--strict-mcp-config', '--max-budget-usd', '0.05', '--no-session-persistence',
+    '--setting-sources', 'user', '--settings', AJAN_AYARLARI, '--disable-slash-commands',
+    '--permission-mode', 'dontAsk', '--permission-prompts', 'none', '--max-turns', '1',
   ];
   const stdin = `${YONERGE}\n\nGörev başlığı: ${gorevBasligi}\nDüzeltme notu: ${not}\n`;
   return { args, stdin };
@@ -70,7 +73,8 @@ export async function siniflaCalistir(
   const komut = komutBul();
   if (komut === null) return null;
   const { args, stdin } = siniflaIstem(not, gorevBasligi);
-  const surec = calistir({ komut, args, cwd: evKlasoru(), stdin, zamanAsimiMs: ZAMAN_ASIMI_MS, olay: () => {} });
+  // Oturum diske yazılmaz ve süreç ajanlarla aynı boş klasörde başlar.
+  const surec = calistir({ komut, args, cwd: ajanCalismaKlasoru(), stdin, zamanAsimiMs: ZAMAN_ASIMI_MS, olay: () => {}, izinliAraclar: [] });
   iptalKayit?.(surec.iptal);
   const r = await surec.bitti;
   return r.durum === 'bitti' ? r.metin : null;

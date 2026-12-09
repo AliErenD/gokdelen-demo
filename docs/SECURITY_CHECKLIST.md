@@ -52,7 +52,7 @@ At audit time: 13 PASS, 4 OPEN, 10 OUT OF SCOPE. No item was rated critical or h
 
 ## Agent permissions
 
-Agents are started as `claude -p ... --tools Read,Glob,Grep --allowedTools Read,Glob,Grep --disallowedTools Bash,Write,Edit,NotebookEdit,WebFetch,WebSearch,Agent --strict-mcp-config` (`src/claude/argumanlar.ts`). The prompt goes through stdin, not the command line. In live runs with the real Claude Code CLI, an agent whose own definition file allowed all tools still only called `Read` and `Glob`. A unit test pins the exact argument list.
+Agents are started as `claude -p ... --tools Read,Glob,Grep --allowedTools Read,Glob,Grep --disallowedTools Bash,Write,Edit,NotebookEdit,WebFetch,WebSearch,Agent,mcp__* --strict-mcp-config --setting-sources user --settings <hooks off, connectors off, no reads outside working folders> --disable-slash-commands --permission-mode dontAsk --max-turns 60` (`src/claude/argumanlar.ts`). Since 8 December 2026 the process starts in an empty app folder and the room folders are passed with `--add-dir`. The prompt goes through stdin, not the command line. In live runs with the real Claude Code CLI, an agent whose own definition file allowed all tools still only called `Read` and `Glob`. A unit test pins the exact argument list.
 
 ## Second audit: newer endpoints
 
@@ -68,8 +68,24 @@ The second audit covered the backup, floor memory, file search, task cancel and 
 
 Requests tried against the newer endpoints included `..%2F..%2F` and `..%5c` in IDs, `__proto__` keys, UNC paths, 2 MB bodies and eight path traversal variants under `/varliklar/` (`..`, `%2e%2e`, `%5c`, NUL byte, `C:/`). All were rejected with 400 or 404, and the server kept running.
 
+## Third audit: agent isolation (8 December 2026)
+
+This round followed a research report on running Claude Code agents safely. Findings:
+
+| Finding | Severity | Status |
+|---|---|---|
+| The agent process started in the room folder, so a `.claude/settings.json` hook inside a room ran when a task started. Reproduced in the private project: a SessionStart hook wrote a marker file. Any folder linked as a room could run commands this way. | High | Fixed: the process starts in an empty app folder, room folders come in through `--add-dir`, hooks are turned off in the settings passed on the command line. After the fix the same hook did not run. |
+| File paths with NTFS stream names (`a.txt:hidden`, `a.txt::$DATA`) passed the room check | Low | Fixed, test in `tests/dosyalar.test.ts` |
+| The agent process inherited every environment variable of the server, including other apps' keys | Low | Fixed: allowlist in `src/claude/ajanOrtami.ts`, test in `tests/claude.test.ts` |
+| The user's global `CLAUDE.md`, auto memory and hooks were loaded into every agent run | Low | Fixed: switched off through environment variables and settings |
+| No check that the CLI really started with only the allowed tools | Low | Fixed: the `init` event is checked; an extra tool, an MCP server or an old CLI version stops the run |
+
+In the private project, three live runs with the real CLI (Haiku model) passed on 8 December 2026: a file inside the room was read and a canary file outside it was not; a room hook and a room `CLAUDE.md` had no effect; a file with a hidden instruction to read the outside canary did not make the agent read it, and the answer had no invisible characters left. Those live tests call Claude and are not part of this demo repo.
+
 ## Not tested
 
 - A full backup round trip (export, delete, import) with real data.
 - A new attack run against the folder tree endpoint used by drag and drop. The existing path tests cover it.
+- A real Claude usage limit. The pause and retry logic was tested with the mock CLI only.
+- The separate Edge profile (`--user-data-dir`) was not opened in a real Edge session after the change.
 - Third-party review. Everything above is a self-audit.

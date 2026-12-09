@@ -4,7 +4,8 @@ import type { Gorev } from '../tipler.ts';
 export type SseOlayi =
   | { tur: 'gorev'; gorev: Gorev }
   | { tur: 'arac'; gorevId: string; ad: string; ozet: string }
-  | { tur: 'metin'; gorevId: string; parca: string };
+  | { tur: 'metin'; gorevId: string; parca: string }
+  | { tur: 'kota'; durum: string; sifirlanma: number | null; duraklamaBitis: number | null };
 
 const KEEP_ALIVE_MS = 25000;
 // Okumayan bir istemcinin tamponu sınırsız büyümesin.

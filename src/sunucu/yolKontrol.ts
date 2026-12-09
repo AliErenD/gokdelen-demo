@@ -5,6 +5,20 @@ import type { Oda } from '../tipler.ts';
 // sürücüye göreli yolları (C:dosya), köke göreli yolları (\dosya), UNC (\\sunucu\...)
 // ve aygıt yollarını (\\?\ ve \\.\) tek seferde dışarıda bırakır.
 const SURUCU_YOLU = /^[A-Za-z]:\\/;
+// Aygıt adları (CON, NUL, COM1, LPT1...) uzantılı da olsa dosya değil aygıttır.
+const AYGIT_ADI = /^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³]|conin\$|conout\$)(\..*)?$/i;
+
+// Sürücü harfinden sonra ":" olan yol bir NTFS akışıdır (a.txt:gizli, a.txt::$DATA). Sonu nokta ya
+// da boşlukla biten parça Windows'ta sessizce kırpılır. İkisi ve aygıt adları baştan reddedilir.
+function bicimUygun(yol: string): boolean {
+  if (yol.indexOf(':', 2) !== -1) return false;
+  for (const parca of yol.slice(3).split('\\')) {
+    if (parca === '' || parca === '.' || parca === '..') continue;
+    if (parca.endsWith('.') || parca.endsWith(' ')) return false;
+    if (AYGIT_ADI.test(parca.trim())) return false;
+  }
+  return true;
+}
 
 function coz(yol: string): string | null {
   try {
@@ -27,7 +41,9 @@ function asciiKucuk(s: string): string {
 // yapılır, bu yüzden oda içinden dışarıyı gösteren bir bağlantı da reddedilir. Hata fırlatmaz.
 export function yolOdadaMi(yol: string, oda: Oda): string | null {
   try {
-    if (typeof yol !== 'string' || !SURUCU_YOLU.test(yol.replaceAll('/', '\\'))) return null;
+    if (typeof yol !== 'string') return null;
+    const duz = yol.replaceAll('/', '\\');
+    if (!SURUCU_YOLU.test(duz) || !bicimUygun(duz)) return null;
     const hedef = coz(yol);
     if (hedef === null) return null;
     const hedefKucuk = asciiKucuk(hedef);

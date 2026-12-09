@@ -166,3 +166,34 @@ test('GET /api/izleme sınır okunamazsa 1 kabul eder', async () => {
     await ikinci.kapat();
   }
 });
+
+test('olcumler: başarı oranı kesileni saymaz, p50, p95 yalnız 20 ve üstü biten görevde, başarılı görev başına maliyet, önbellek payı', () => {
+  const liste: Gorev[] = [];
+  for (let i = 1; i <= 19; i++) liste.push(gorev({ durum: 'bitti', baslama: 0, bitis: i * 1000, maliyetUsd: 0.01, kullanim: { girdi: 10, cikti: 1, onbellekYazma: 10, onbellekOkuma: 80 } }));
+  liste.push(gorev({ durum: 'hata', maliyetUsd: 0.01, kullanim: { girdi: 0, cikti: 0, onbellekYazma: 0, onbellekOkuma: 0 } }));
+  liste.push(gorev({ durum: 'kesildi', maliyetUsd: null, kullanim: { girdi: 0, cikti: 0, onbellekYazma: 0, onbellekOkuma: 0 } }));
+  const o = izlemeOzeti(liste, { simdi: SIMDI, esZamanliSinir: 2 }).olcumler;
+  assert.equal(o.basariOrani, 19 / 20);
+  assert.equal(o.p50SureMs, 10000);
+  assert.equal(o.p95SureMs, null);
+  assert.ok(Math.abs((o.basariliGorevBasinaUsd ?? 0) - 0.2 / 19) < 1e-12);
+  assert.equal(o.onbellekPayi, 0.8);
+  liste.push(gorev({ durum: 'bitti', baslama: 0, bitis: 20000 }));
+  assert.equal(izlemeOzeti(liste, { simdi: SIMDI, esZamanliSinir: 2 }).olcumler.p95SureMs, 19000);
+  const bos = izlemeOzeti([], { simdi: SIMDI, esZamanliSinir: 1 }).olcumler;
+  assert.deepEqual(bos, { basariOrani: null, p50SureMs: null, p95SureMs: null, basariliGorevBasinaUsd: null, onbellekPayi: null });
+});
+
+test('bekleyen: hata ve kesilen görevler listelenir, ardından devam ya da yeniden deneme açılanlar ve panel görevleri çıkar', () => {
+  const o = izlemeOzeti([
+    gorev({ id: 'h1', durum: 'hata', olusturma: SIMDI - 50 * DK, bitis: SIMDI - 49 * DK }),
+    gorev({ id: 'k1', durum: 'kesildi', olusturma: SIMDI - 40 * DK, bitis: SIMDI - 39 * DK }),
+    gorev({ id: 'h2', durum: 'hata', olusturma: SIMDI - 30 * DK }),
+    gorev({ id: 'h2-yeniden', durum: 'bitti', ustGorevId: 'h2', olusturma: SIMDI - 20 * DK }),
+    gorev({ id: 'p1', durum: 'hata', panelId: 'panel-1' }),
+    gorev({ id: 'zincir-h', durum: 'hata', ustGorevId: 'kok', olusturma: SIMDI - 15 * DK }),
+    gorev({ id: 'zincir-sonra', durum: 'bitti', ustGorevId: 'kok', olusturma: SIMDI - 5 * DK }),
+  ], { simdi: SIMDI, esZamanliSinir: 2 });
+  assert.deepEqual(o.bekleyen.map((b) => [b.id, b.durum]), [['k1', 'kesildi'], ['h1', 'hata']]);
+  assert.ok(!JSON.stringify(o.bekleyen).includes('GİZLİ'));
+});

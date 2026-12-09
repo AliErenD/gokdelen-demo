@@ -17,6 +17,24 @@ export function sureMetni(ms) {
   return `${Math.floor(dk / 60)} sa ${String(dk % 60).padStart(2, '0')} dk`;
 }
 
+// 90 saniyedir araç ya da metin olayı gelmeyen çalışan görev "sessiz" sayılır.
+export const SESSIZ_ESIK_MS = 90000;
+
+// Kota durumundan üst bant metni. Boş metin bandı gizler.
+export function kotaMetni(k) {
+  if (!k || typeof k !== 'object') return '';
+  if (typeof k.duraklamaBitis === 'number' && k.duraklamaBitis > Date.now()) {
+    const saat = new Date(k.duraklamaBitis).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+    return `Kuyruk ${saat}'a kadar durdu (Claude kullanım sınırı)`;
+  }
+  if (k.durum === 'allowed_warning') return 'Claude kullanım sınırına yaklaşıldı';
+  return '';
+}
+
+function yuzdeMetni(oran) {
+  return typeof oran === 'number' ? `%${Math.round(oran * 100)}` : '-';
+}
+
 function saatMetni(ms) {
   return new Date(ms).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 }
@@ -36,6 +54,7 @@ export function kontrolMerkeziKur(durum, eylem) {
   let hataMetni = '';
   const canli = []; // SSE'den gelen olaylar, en yeni başta
   const sonDurum = new Map(); // gorevId -> son görülen durum (geçişleri yakalamak için)
+  const sonSes = new Map(); // gorevId -> son araç ya da metin olayının zamanı
 
   const baglanti = el('span', { sinif: 'km-baglanti' });
   const kapat = el('button', { type: 'button', sinif: 'dugme kucuk', metin: 'Kapat' });
@@ -45,15 +64,22 @@ export function kontrolMerkeziKur(durum, eylem) {
   const aktifKutu = el('div', { sinif: 'km-kutu' });
   const akisKutu = el('ol', { sinif: 'km-akis', 'aria-live': 'polite' });
   const ajanKutu = el('div', { sinif: 'km-kutu km-tablo-kap' });
+  const bekleyenKutu = el('div', { sinif: 'km-kutu' });
+  const olcumKutu = el('div', { sinif: 'km-sayaclar km-olcumler' });
+  const kotaSatiri = el('p', { sinif: 'km-kota', role: 'status', hidden: true });
   const durumSatiri = el('p', { sinif: 'ikincil', role: 'status' });
   const diyalog = el('dialog', { sinif: 'form-diyalog km-diyalog', 'aria-label': 'Kontrol Merkezi' },
     el('div', { sinif: 'kurallar-ust' },
       el('h2', { metin: 'Kontrol Merkezi' }), baglanti,
       el('div', { sinif: 'km-ust-dugmeler' }, yenile, kapat)),
-    sayaclar, kapasite,
+    kotaSatiri, sayaclar, kapasite,
+    el('section', { sinif: 'km-bolum', 'aria-label': 'Seni bekleyen görevler' },
+      el('h3', { metin: 'Seni bekleyen' }), bekleyenKutu),
     el('div', { sinif: 'km-izgara' },
       el('section', { sinif: 'km-bolum', 'aria-label': 'Aktif görevler' }, el('h3', { metin: 'Aktif görevler' }), aktifKutu),
       el('section', { sinif: 'km-bolum', 'aria-label': 'Canlı olay akışı' }, el('h3', { metin: 'Canlı olay akışı' }), akisKutu)),
+    el('section', { sinif: 'km-bolum', 'aria-label': 'Ölçüler' },
+      el('h3', { metin: 'Ölçüler (son 1000 görev)' }), olcumKutu),
     el('section', { sinif: 'km-bolum', 'aria-label': 'Ajan istatistikleri' },
       el('h3', { metin: 'Ajanlar (son 1000 görev)' }), ajanKutu),
     durumSatiri);
@@ -110,6 +136,55 @@ export function kontrolMerkeziKur(durum, eylem) {
     }
     kapasite.setAttribute('aria-valuenow', String(s.calisiyor));
     kapasite.setAttribute('aria-valuemax', String(sinir));
+    const kMetin = kotaMetni(veri.kota);
+    kotaSatiri.textContent = kMetin;
+    kotaSatiri.hidden = kMetin === '';
+  }
+
+  function olcumCiz() {
+    bosalt(olcumKutu);
+    const o = veri?.izleme?.olcumler;
+    if (!o) return;
+    olcumKutu.append(
+      sayac('başarı (kesilenler hariç)', yuzdeMetni(o.basariOrani)),
+      sayac('ortanca süre (p50)', sureMetni(o.p50SureMs ?? -1)),
+      sayac('p95 süre', o.p95SureMs === null ? '20 görevden az' : sureMetni(o.p95SureMs)),
+      sayac('başarılı görev başına', typeof o.basariliGorevBasinaUsd === 'number' ? `$${o.basariliGorevBasinaUsd.toFixed(3)}` : '-'),
+      sayac('önbellekten okunan girdi', yuzdeMetni(o.onbellekPayi)),
+    );
+  }
+
+  function bekleyenCiz() {
+    bosalt(bekleyenKutu);
+    const liste = veri?.izleme?.bekleyen ?? [];
+    if (liste.length === 0) {
+      bekleyenKutu.append(el('p', { sinif: 'ikincil', metin: 'Hata veren ya da yarıda kalan görev yok.' }));
+      return;
+    }
+    for (const g of liste) {
+      const tur = g.durum === 'hata' ? 'yeniden' : 'surdur';
+      const dugme = el('button', { type: 'button', sinif: 'dugme kucuk birincil', metin: g.durum === 'hata' ? 'Yeniden dene' : 'Sürdür', 'aria-label': `${g.calisan} görevini ${g.durum === 'hata' ? 'yeniden dene' : 'sürdür'}` });
+      const uyari = el('span', { sinif: 'uyari', role: 'alert' });
+      dugme.addEventListener('click', async () => {
+        dugme.disabled = true;
+        try {
+          await eylem.gorevYenidenAc(g.id, tur);
+          yenilePlanla();
+        } catch (e) {
+          uyari.textContent = e instanceof Error ? e.message : 'İstek başarısız.';
+          dugme.disabled = false;
+        }
+      });
+      const ac = el('button', { type: 'button', sinif: 'dugme kucuk', metin: 'Aç', tikla: () => { diyalog.close(); eylem.gorevAc(g.id); } });
+      bekleyenKutu.append(el('div', { sinif: 'km-gorev', 'data-gorev': g.id },
+        el('div', { sinif: 'km-gorev-ust' },
+          durumRozeti(g.durum),
+          el('strong', { metin: g.calisan }),
+          el('span', { sinif: 'ikincil', metin: odaEtiketi(durum.bina, g.odaId) || g.odaId }),
+          el('span', { sinif: 'km-sure', metin: saatMetni(g.zaman) })),
+        el('div', { sinif: 'km-gorev-baslik', metin: g.baslik }),
+        el('div', { sinif: 'km-gorev-dugmeler' }, ac, dugme, uyari)));
+    }
   }
 
   function aktifCiz() {
@@ -138,6 +213,7 @@ export function kontrolMerkeziKur(durum, eylem) {
           el('span', { sinif: 'km-sure', 'data-sure': String(g.sureMs), metin: sureMetni(g.sureMs + gecen) })),
         el('div', { sinif: 'km-gorev-baslik', metin: g.baslik }),
         canliArac ? el('div', { sinif: 'km-arac', metin: canliArac }) : null,
+        g.durum === 'calisiyor' ? el('div', { sinif: 'km-sessiz uyari', 'data-sessiz': g.id, 'data-baslama': String(Date.now() - (g.sureMs + gecen)), hidden: true }) : null,
         el('div', { sinif: 'km-gorev-dugmeler' }, ac, iptal)));
     }
   }
@@ -146,6 +222,15 @@ export function kontrolMerkeziKur(durum, eylem) {
     const gecen = Date.now() - alindi;
     for (const s of aktifKutu.querySelectorAll('.km-sure')) {
       s.textContent = sureMetni(Number(s.getAttribute('data-sure')) + gecen);
+    }
+    // Sessiz ajan: son araç ya da metin olayından (yoksa başlamadan) bu yana geçen süre.
+    const simdi = Date.now();
+    for (const s of aktifKutu.querySelectorAll('[data-sessiz]')) {
+      const id = s.getAttribute('data-sessiz');
+      const son = sonSes.get(id) ?? Number(s.getAttribute('data-baslama'));
+      const sessiz = simdi - son;
+      s.hidden = !(sessiz >= SESSIZ_ESIK_MS);
+      if (!s.hidden) s.textContent = `Ajandan ${sureMetni(sessiz)} boyunca ses gelmedi. Takıldıysa İptal ile durdurabilirsin.`;
     }
   }
 
@@ -203,8 +288,11 @@ export function kontrolMerkeziKur(durum, eylem) {
   function ciz() {
     if (!diyalog.open) return;
     ustCiz();
+    bekleyenCiz();
     aktifCiz();
+    sureleriGuncelle();
     akisCiz();
+    olcumCiz();
     ajanCiz();
     durumSatiri.textContent = hataMetni;
   }
@@ -225,7 +313,13 @@ export function kontrolMerkeziKur(durum, eylem) {
         canliEkle({ zaman: Date.now(), tur, gorevId: g.id, calisan: g.calisan, odaId: g.odaId, baslik: g.baslik });
         yenilePlanla();
       }
+    } else if (o.tur === 'metin' && typeof o.gorevId === 'string') {
+      sonSes.set(o.gorevId, Date.now());
+    } else if (o.tur === 'kota') {
+      if (veri !== null) veri.kota = o;
+      if (diyalog.open) ustCiz();
     } else if (o.tur === 'arac' && typeof o.gorevId === 'string') {
+      sonSes.set(o.gorevId, Date.now());
       const g = durum.gorevler.get(o.gorevId);
       canliEkle({ zaman: Date.now(), tur: 'arac', gorevId: o.gorevId, calisan: g?.calisan ?? '', odaId: g?.odaId ?? '', baslik: '', metin: aracSatiri(o) });
       if (diyalog.open) {

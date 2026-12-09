@@ -28,6 +28,10 @@ The "Kontrol Merkezi" (Control Center) window in the top bar is the monitoring a
 | Active tasks | every running and queued task across all rooms, with a live elapsed timer and the file the agent is reading right now. "Aç" opens the result, "İptal" stops the task, and the next queued task starts on its own. | `/api/izleme` plus the SSE stream |
 | Live event feed | queued, started, finished, failed, cancelled and tool-use events, newest first, merged with recent history from the database | SSE stream `/api/olaylar` |
 | Agent table | per agent over the last 1000 tasks: total, active, done, failed, average run time of finished tasks, tokens, estimated cost | `GET /api/izleme` |
+| Usage limit line | shown when Claude reports a usage limit: whether the queue is paused and until what time | `GET /api/izleme` plus the SSE `kota` event |
+| "Seni bekleyen" (Waiting on you) | failed or interrupted tasks that have no later retry or continuation, at most 20. "Yeniden dene" (Retry) opens a new task with the same text, "Sürdür" (Resume) continues an interrupted one. | `GET /api/izleme`, `POST /api/gorevler/:id/yeniden` |
+| "Ölçüler" (Metrics) | success rate without cancelled tasks, median (p50) and p95 run time (p95 hidden under 20 tasks), estimated USD per successful task, share of input tokens read from cache | `GET /api/izleme` |
+| Silent agent label | a running task that has sent no tool call or text for 90 seconds gets a "no sound from the agent" line | SSE stream, in the browser |
 
 The summary endpoint is read-only. It never starts a task or calls Claude. It leaves out the task prompt, the agent output and the working folder, and `tests/izleme.test.ts` checks that. The browser uses one SSE connection for the whole app, so opening the window adds one HTTP request per state change and no new connection.
 
@@ -63,10 +67,11 @@ Data lives in `%LOCALAPPDATA%\gokdelen` (or `GOKDELEN_EV`), outside the repo.
 | CSRF | State-changing requests need the key, an exact `Origin` match and `Content-Type: application/json`. | `tests/guvenlik.test.ts` |
 | CSP and headers | `default-src 'self'; img-src 'self' data: blob:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`, plus `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Permissions-Policy`. No CORS headers are sent. | `src/sunucu/http.ts` |
 | XSS | The UI never parses HTML strings. A static test fails if `innerHTML`, `outerHTML`, `insertAdjacentHTML` or `document.write` appears in `public/`. Agent output is rendered with DOM nodes and `textContent`. | `tests/satir-siniri.test.ts`, `tests/sonuc-gorunum.test.ts` |
-| Read-only agents | Every run passes `--tools Read,Glob,Grep`, `--allowedTools Read,Glob,Grep`, `--disallowedTools Bash,Write,Edit,NotebookEdit,WebFetch,WebSearch,Agent` and `--strict-mcp-config`. The sample agents also declare only `Read, Glob, Grep`. | `src/claude/argumanlar.ts`, `ajanlar/`, `tests/claude.test.ts` |
-| Folder scope | Selected files must resolve (after following junctions) inside the room's folders. The working folder comes from the server-side room, never from the client. | `src/sunucu/yolKontrol.ts`, `tests/dosyalar.test.ts` |
+| Read-only agents | Every run passes `--tools Read,Glob,Grep`, `--allowedTools Read,Glob,Grep`, `--disallowedTools Bash,Write,Edit,NotebookEdit,WebFetch,WebSearch,Agent,mcp__*`, `--strict-mcp-config`, `--permission-mode dontAsk` and `--max-turns 60`. The sample agents also declare only `Read, Glob, Grep`. If the CLI's `init` event lists any other tool, any MCP server, or a Claude Code version older than 2.1.339, the run is stopped. | `src/claude/argumanlar.ts`, `src/claude/calistir.ts`, `ajanlar/`, `tests/claude.test.ts` |
+| Agent isolation | The agent process starts in an empty app folder (`ajan-calisma`), not in the room folder, and gets the room folders through `--add-dir`. So a room's `.claude/settings.json`, hooks, MCP config and `CLAUDE.md` are not loaded. Settings passed on the command line turn off all hooks and claude.ai connectors and block reads outside the working folders. The child process gets an allowlisted environment (system paths, user folders, proxy and CA settings, `CLAUDE_*` and `ANTHROPIC_*`), and the user's global `CLAUDE.md` and auto memory are switched off. Invisible Unicode characters are removed from agent output. | `src/claude/ajanOrtami.ts`, `src/claude/akis.ts`, `tests/claude.test.ts`, `tests/gorevler.test.ts` |
+| Folder scope | Selected files must resolve (after following junctions) inside the room's folders. NTFS stream names (`a.txt:x`), device names (`CON`, `NUL`, `COM1`) and path parts ending in a dot or space are rejected. The folder list comes from the server-side room, never from the client. | `src/sunucu/yolKontrol.ts`, `tests/dosyalar.test.ts` |
 | Input validation | Body limit 1 MB, length and type checks on every field, 400 on bad input. All SQL uses prepared statements. | `src/sunucu/dogrula.ts`, `src/gorevler/db.ts` |
-| Spend limits | `--max-budget-usd` per task (default 1 USD), at most 2 tasks at once, 15 minute timeout. | `src/claude/argumanlar.ts`, Settings |
+| Spend limits | `--max-budget-usd` per task (default 1 USD), at most 2 tasks at once, 15 minute timeout, 60 turns. When Claude reports a usage limit, the task goes back to the queue and the queue pauses until the reset time (at most 3 times per task). Temporary network or server errors are retried twice, after 5 and 20 seconds. | `src/claude/argumanlar.ts`, Settings |
 | Logging | The log holds event names, IDs, durations and token counts. It does not hold prompts, agent output or the session key. Tests check this. | `tests/gorevler.test.ts`, `tests/panel.test.ts` |
 | Errors | One central handler returns a short message. Stack traces stay out of responses. | `src/sunucu/http.ts` |
 | Self-audit | 27-item pre-production checklist with evidence per item. Two low items are still open. | [docs/SECURITY_CHECKLIST.md](docs/SECURITY_CHECKLIST.md) |
@@ -85,7 +90,7 @@ npm run kontrol
 
 ### Tests
 
-`npm run kontrol` runs `node --test "tests/**/*.test.ts"`. On the author's machine it ran 207 tests, all passing, in about 6 seconds. Tests that start an agent use a mock CLI, `tests/yardimci/sahte-claude.mjs`, which prints fixed `stream-json` events, so the suite needs no Claude account and no internet access. Server tests point `GOKDELEN_EV` at a temporary folder (`tests/yardimci/gecici.ts`).
+`npm run kontrol` runs `node --test "tests/**/*.test.ts"`. On the author's machine on 8 December 2026 it ran 226 tests, all passing, in about 7 seconds. Tests that start an agent use a mock CLI, `tests/yardimci/sahte-claude.mjs`, which prints fixed `stream-json` events, so the suite needs no Claude account and no internet access. Server tests point `GOKDELEN_EV` at a temporary folder (`tests/yardimci/gecici.ts`).
 
 ### Run the local demo
 

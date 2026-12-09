@@ -55,3 +55,21 @@
 @media (prefers-reduced-motion: reduce) {
   .km-canli::before { animation: none; }
 }
+
+/* Kota bandı (üst çubuk ve Kontrol Merkezi) ve sessiz ajan uyarısı */
+.kota-bant,
+.km-kota {
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: #fff4d6;
+  color: #6b4a00;
+  border: 1px solid #e6c46a;
+  font-size: 0.85rem;
+}
+.km-kota { margin: 0 0 8px; }
+.km-sessiz { font-size: 0.8rem; margin-top: 4px; }
+.km-olcumler .km-sayac-etiket { white-space: normal; }
+@media (prefers-color-scheme: dark) {
+  .kota-bant,
+  .km-kota { background: #3a2f12; color: #f3d98b; border-color: #7a6320; }
+}

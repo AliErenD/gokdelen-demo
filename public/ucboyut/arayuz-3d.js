@@ -26,7 +26,7 @@ export function arayuz3DKur(secenek) {
 
   const ipucu = el('div', {
     sinif: 'sahne-ipucu',
-    metin: 'Sürükle: döndür · Tekerlek: yaklaş · Kat etiketine tıkla: CCTV kamerası · Robota tıkla: görev ver',
+    metin: 'Sürükle: döndür · Tekerlek: yaklaş · Kat etiketine tıkla: CCTV kamerası · Robota tıkla: görev ver · Mavi ve sarı ışın gerçek dosya okumasıdır, boştaki yürüyüş süstür',
   });
   const balon = el('div', { sinif: 'robot-balon', hidden: true });
   const kart = el('div', { sinif: 'robot-kart', hidden: true });

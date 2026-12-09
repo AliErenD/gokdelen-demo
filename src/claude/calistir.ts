@@ -1,7 +1,8 @@
 import { spawn } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
+import { ajanOrtami } from './ajanOrtami.ts';
 import { SatirAyirici, satiriCoz } from './akis.ts';
-import type { SonucBilgisi } from './akis.ts';
+import type { InitBilgisi, KotaBilgisi, SonucBilgisi } from './akis.ts';
 import type { AkisOlayi, CalistirSonuc, Kullanim } from '../tipler.ts';
 
 export interface CalistirGirdisi {
@@ -11,6 +12,34 @@ export interface CalistirGirdisi {
   stdin: string;
   zamanAsimiMs: number;
   olay: (e: AkisOlayi) => void;
+  // init satırındaki araçlar bu listenin dışına çıkarsa süreç durdurulur.
+  izinliAraclar: string[];
+  kota?: (k: KotaBilgisi) => void;
+}
+
+// Bayraklar (--permission-prompts, --disable-slash-commands, permissions.blockReadsOutsideWorkingDirectories)
+// bu sürümle denendi. Daha eski bir claude.exe açılışta durdurulur.
+export const EN_AZ_SURUM = '2.1.339';
+
+export function surumEski(surum: string, enAz: string = EN_AZ_SURUM): boolean {
+  const a = surum.split(/[.-]/).slice(0, 3).map((p) => Number.parseInt(p, 10));
+  const b = enAz.split('.').map((p) => Number.parseInt(p, 10));
+  for (let i = 0; i < 3; i++) {
+    const x = a[i] ?? 0;
+    const y = b[i] ?? 0;
+    if (!Number.isFinite(x)) return true;
+    if (x !== y) return x < y;
+  }
+  return false;
+}
+
+// Açılış kontrolü. Sorun yoksa null, varsa kullanıcıya gösterilecek kısa cümle döner.
+export function initKontrol(i: InitBilgisi, izinli: string[]): string | null {
+  if (i.surum !== null && surumEski(i.surum)) return `Claude Code sürümü eski (${i.surum}). En az ${EN_AZ_SURUM} gerekir, güncelleyip yeniden dene.`;
+  if (i.mcpSunuculari > 0 || i.araclar.some((a) => a.startsWith('mcp__'))) return 'Ajan bir MCP aracıyla açıldı, güvenlik için görev durduruldu.';
+  const fazla = i.araclar.filter((a) => !izinli.includes(a));
+  if (fazla.length > 0) return `Ajan izin verilmeyen araçla açıldı (${fazla.slice(0, 3).join(', ')}), güvenlik için görev durduruldu.`;
+  return null;
 }
 
 const STDERR_SINIRI = 4096;
@@ -56,7 +85,8 @@ function surecAgaciniKapat(pid: number): void {
   }
 }
 
-// İç içe çalışmayı engelleyen CLAUDECODE değişkeni çıkarılmış ortam. Büyük küçük harf ayrımı yoktur.
+// İç içe çalışmayı engelleyen CLAUDECODE değişkeni çıkarılmış tam ortam. Yalnız kullanıcının kendi
+// açtığı terminal içindir; ajan süreçleri ajanOrtami() ile başlar. Büyük küçük harf ayrımı yoktur.
 export function ortamHazirla(): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
   for (const [ad, deger] of Object.entries(process.env)) {
@@ -82,7 +112,7 @@ export function calistir(s: CalistirGirdisi): { pid: number; bitti: Promise<Cali
   try {
     cocuk = spawn(s.komut.dosya, [...s.komut.onArgs, ...s.args], {
       cwd: s.cwd,
-      env: ortamHazirla(),
+      env: ajanOrtami(),
       windowsHide: true,
       shell: false,
       stdio: ['pipe', 'pipe', 'pipe'],
@@ -98,7 +128,9 @@ export function calistir(s: CalistirGirdisi): { pid: number; bitti: Promise<Cali
   let sessionId: string | null = null;
   let sonuc: SonucBilgisi | null = null;
   let stderr = '';
-  let neden: 'zamanAsimi' | 'iptal' | null = null;
+  let neden: 'zamanAsimi' | 'iptal' | 'guvenlik' | null = null;
+  let guvenlikMesaji = '';
+  let kota: KotaBilgisi | null = null;
   let bitisZamanlayici: NodeJS.Timeout | undefined;
   let bitti = false;
 
@@ -107,6 +139,25 @@ export function calistir(s: CalistirGirdisi): { pid: number; bitti: Promise<Cali
     if (bilgi === null) return;
     if (bilgi.assistant !== null) mesajKullanimi.set(bilgi.assistant.id, bilgi.assistant.kullanim);
     if (bilgi.sonuc !== null) sonuc = bilgi.sonuc;
+    if (bilgi.init !== undefined && neden === null) {
+      const sorun = initKontrol(bilgi.init, s.izinliAraclar);
+      if (sorun !== null) {
+        neden = 'guvenlik';
+        guvenlikMesaji = sorun;
+        surecAgaciniKapat(pid);
+        return;
+      }
+    }
+    if (bilgi.kota !== undefined) {
+      kota = bilgi.kota;
+      try {
+        s.kota?.(bilgi.kota);
+      } catch {
+        // dinleyicinin hatası süreç yönetimini bozmasın
+      }
+    }
+    // Güvenlik durdurmasından sonra gelen satırlar işlenmez.
+    if (neden === 'guvenlik') return;
     for (const e of bilgi.olaylar) {
       if (e.tur === 'baslangic') sessionId = e.sessionId;
       else if (e.tur === 'arac') araclar.push(e.ad);
@@ -141,7 +192,9 @@ export function calistir(s: CalistirGirdisi): { pid: number; bitti: Promise<Cali
   }
 
   function sonucuKur(kod: number | null): CalistirSonuc {
-    const taban = { sessionId, araclar, kullanim: sonuc === null ? topla(mesajKullanimi.values()) : sonKullanim(sonuc), maliyetUsd: sonuc === null ? null : sonuc.maliyetUsd };
+    const taban: Omit<CalistirSonuc, 'durum' | 'metin'> = { sessionId, araclar, kullanim: sonuc === null ? topla(mesajKullanimi.values()) : sonKullanim(sonuc), maliyetUsd: sonuc === null ? null : sonuc.maliyetUsd };
+    if (kota !== null) taban.kota = { durum: kota.durum, sifirlanma: kota.sifirlanma };
+    if (neden === 'guvenlik') return { ...taban, durum: 'hata', metin: '', hataMesaji: guvenlikMesaji, guvenlik: true };
     const metin = sonuc === null ? '' : sonuc.metin;
     // Hatasız result satırı geldiyse cevap hazırdır. Süreç sonra asılı kalıp zaman aşımına uğrasa
     // ya da iptal edilse de (örneğin bitmeyen bir hook) cevap ve çıktı dosyası kaybolmaz.

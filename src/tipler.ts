@@ -10,7 +10,8 @@ export type AkisOlayi =
   | { tur: 'arac'; ad: string; ozet: string }
   | { tur: 'metin'; metin: string }
   | { tur: 'sonuc'; metin: string; hata: boolean; kullanim: Kullanim; maliyetUsd: number | null };
-export interface CalistirSonuc { durum: 'bitti' | 'hata' | 'zamanAsimi'; sessionId: string | null; metin: string; kullanim: Kullanim; maliyetUsd: number | null; araclar: string[]; hataMesaji?: string; }
+// kota: akıştaki son rate_limit_event. guvenlik: init kontrolü süreci durdurduysa true.
+export interface CalistirSonuc { durum: 'bitti' | 'hata' | 'zamanAsimi'; sessionId: string | null; metin: string; kullanim: Kullanim; maliyetUsd: number | null; araclar: string[]; hataMesaji?: string; kota?: { durum: string; sifirlanma: number | null }; guvenlik?: boolean; }
 export interface Gorev { id: string; katId: string; odaId: string; calisan: string; baslik: string; metin: string; durum: GorevDurumu; sessionId: string | null; cwd: string; model: string; kullanim: Kullanim; maliyetUsd: number | null; araclar: string[]; sonuc: string; ciktiDosyasi: string | null; olusturma: number; baslama: number | null; bitis: number | null; ustGorevId: string | null; panelId: string | null; }
 // uyeler: üyeler çalışıyor. ozet: özet görevi çalışıyor. bitti: dosya yazıldı.
 export type PanelDurumu = 'uyeler' | 'ozet' | 'bitti';

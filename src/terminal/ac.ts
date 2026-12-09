@@ -1,7 +1,8 @@
 // "Terminalde aç" ve "Çıktı dosyasını göster". İkisi de kabuksuz, argüman dizisiyle süreç
 // başlatır; komut satırı metni hiçbir yerde birleştirilmez. Başlatılan pencere Gökdelen'den
-// bağımsız yaşar (detached + unref), Gökdelen onu izlemez. Log yazılmaz: yol ve oturum id'si
-// bu dosyadan dışarı çıkmaz.
+// bağımsız yaşar (detached + unref), Gökdelen onu izlemez. Log yazılmaz: yol bu dosyadan dışarı çıkmaz.
+// Terminal ajanın oturumunu sürdürmez (--resume yok). Ajanın okuduğu dosyalardaki gizli talimatlar
+// konuşma geçmişinde kalabilir; o geçmiş, dosya yazabilen etkileşimli bir oturuma taşınmaz.
 import { spawn } from 'node:child_process';
 import type { SpawnOptions } from 'node:child_process';
 import { readdirSync } from 'node:fs';
@@ -10,8 +11,6 @@ import { ortamHazirla } from '../claude/calistir.ts';
 import { DogrulamaHatasi } from '../sunucu/dogrula.ts';
 import { yolOdadaMi } from '../sunucu/yolKontrol.ts';
 import { yol } from '../yollar.ts';
-
-const OTURUM_DESENI = /^[0-9a-f-]{8,64}$/;
 
 export interface CocukSurec {
   unref(): void;
@@ -51,8 +50,9 @@ export function wtBul(): string | null {
   return null;
 }
 
-export function terminalKomutu(g: { cwd: string; claude: string; sessionId: string }): { dosya: 'wt.exe'; args: string[] } {
-  return { dosya: 'wt.exe', args: ['-d', g.cwd, g.claude, '--resume', g.sessionId] };
+// Yeni oturum: her işlem için izin sorulur (manual), internet araçları kapalı.
+export function terminalKomutu(g: { cwd: string; claude: string }): { dosya: 'wt.exe'; args: string[] } {
+  return { dosya: 'wt.exe', args: ['-d', g.cwd, g.claude, '--permission-mode', 'manual', '--disallowedTools', 'WebFetch,WebSearch'] };
 }
 
 // Başlatma hatası (dosya yok vb.) asenkron gelir. Dinleyici yoksa sunucu çökerdi.
@@ -61,10 +61,7 @@ function ayirVeBirak(c: CocukSurec): void {
   c.unref();
 }
 
-export function terminalAc(g: { cwd: string; claude: string; sessionId: string }, b: Bagimliliklar = {}): void {
-  if (typeof g.sessionId !== 'string' || !OTURUM_DESENI.test(g.sessionId)) {
-    throw new DogrulamaHatasi('Bu görevin oturum kimliği geçersiz, terminal açılamaz.');
-  }
+export function terminalAc(g: { cwd: string; claude: string }, b: Bagimliliklar = {}): void {
   // wt.exe ";" karakterini kendi komut ayırıcısı sayar, bu yüzden yolda kabul edilmez.
   if (g.cwd.includes(';') || g.claude.includes(';')) {
     throw new DogrulamaHatasi('Klasör ya da Claude yolunda ";" var, terminal açılamaz.');

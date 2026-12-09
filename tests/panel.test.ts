@@ -22,7 +22,7 @@ import type { Bina, Gorev } from '../src/tipler.ts';
 const sahte = fileURLToPath(new URL('./yardimci/sahte-claude.mjs', import.meta.url));
 const SAHTE_OTURUM = '11111111-2222-3333-4444-555555555555';
 const UYE_TALIMATI = 'Bu bir inceleme paneli. Kendi uzmanlığının açısından değerlendir. Cevabını şu biçimde ver: Puan (0-10), En önemli 3 öneri, Kısa gerekçe.';
-const OZET_TALIMATI = 'Panel üyelerinin değerlendirmelerini birleştir. Ortak noktalar, çelişkiler ve tek bir öncelikli eylem listesi yaz.';
+const OZET_TALIMATI = 'Panel üyelerinin değerlendirmelerini birleştir. Üç başlık kullan: "Uyuşulan noktalar" (her maddede kaç üyenin katıldığını yaz), "Ayrılıklar" (her ayrılıkta hangi üyenin ne dediğini yaz), "Öncelikli eylemler" (tek liste). Üyelerin söylemediği bir şeyi ekleme.';
 const ev = geciciEv();
 const kok = mkdtempSync(join(tmpdir(), 'gokdelen-panel-'));
 const genelAjanlar = join(kok, 'ajanlar');

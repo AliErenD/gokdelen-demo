@@ -11,7 +11,7 @@ import type { Gorev, Kullanim, Panel } from '../tipler.ts';
 
 // Spec §7: tek paralel tur ve bir özet. Metinler değişmez.
 export const UYE_TALIMATI = 'Bu bir inceleme paneli. Kendi uzmanlığının açısından değerlendir. Cevabını şu biçimde ver: Puan (0-10), En önemli 3 öneri, Kısa gerekçe.';
-export const OZET_TALIMATI = 'Panel üyelerinin değerlendirmelerini birleştir. Ortak noktalar, çelişkiler ve tek bir öncelikli eylem listesi yaz.';
+export const OZET_TALIMATI = 'Panel üyelerinin değerlendirmelerini birleştir. Üç başlık kullan: "Uyuşulan noktalar" (her maddede kaç üyenin katıldığını yaz), "Ayrılıklar" (her ayrılıkta hangi üyenin ne dediğini yaz), "Öncelikli eylemler" (tek liste). Üyelerin söylemediği bir şeyi ekleme.';
 export const CEVAP_SINIRI = 6000;
 const UYE_EN_AZ = 2;
 const UYE_EN_COK = 6;

@@ -48,8 +48,10 @@ function tarayiciAc(adres: string): void {
   if (process.env.GOKDELEN_TARAYICI === '0') return;
   const edge = process.env.GOKDELEN_TARAYICI_MOD === 'sekme' ? null : edgeYoluBul();
   if (edge !== null) {
-    // Windows 11 Edge uygulama modu: adres çubuksuz temiz masaüstü penceresi.
-    const app = spawn(edge, [`--app=${adres}`, '--window-size=1440,920'], { detached: true, stdio: 'ignore' });
+    // Windows 11 Edge uygulama modu: adres çubuksuz temiz masaüstü penceresi. Uygulamaya ait ayrı
+    // profil: kullanıcının Edge eklentileri bu pencereyi ve adresteki oturum anahtarını görmez.
+    const profil = yol('tarayici-profili');
+    const app = spawn(edge, [`--app=${adres}`, '--window-size=1440,920', `--user-data-dir=${profil}`, '--no-first-run', '--no-default-browser-check'], { detached: true, stdio: 'ignore' });
     app.on('error', () => {
       const yedek = spawn('cmd', ['/c', 'start', '', adres], { detached: true, stdio: 'ignore', windowsHide: true });
       yedek.on('error', () => sunucuLogu('tarayici-acilamadi'));
@@ -84,7 +86,7 @@ async function main(): Promise<void> {
   const panel = panelKur({ depo, servis });
   // Önceki oturumdan calisiyor ya da sirada kalan görevler, sunucu açılmadan önce kesildi olur.
   servis.acilistaKesilenleriIsaretle();
-  const rotalar: Rota[] = [...binaRotalari, ...calisanRotalari, ...dosyaRotalari, ...gorevRotalari({ servis, depo }), ...hafizaRotalari, ...kuralRotalari, ...olayRotalari, ...panelRotalari({ panel }), ...yedekRotalari, ...evrenRotalari({ servis, depo }), ...izlemeRotalari({ depo, esZamanliSinir: () => binaOku().ayarlar.esZamanliGorev })];
+  const rotalar: Rota[] = [...binaRotalari, ...calisanRotalari, ...dosyaRotalari, ...gorevRotalari({ servis, depo }), ...hafizaRotalari, ...kuralRotalari, ...olayRotalari, ...panelRotalari({ panel }), ...yedekRotalari, ...evrenRotalari({ servis, depo }), ...izlemeRotalari({ depo, esZamanliSinir: () => binaOku().ayarlar.esZamanliGorev, kota: servis.kotaDurumu })];
   const anahtar = anahtarUret();
   const publicKlasoru = fileURLToPath(new URL('../public', import.meta.url));
   const varliklarKlasoru = fileURLToPath(new URL('../varliklar', import.meta.url));

@@ -6,6 +6,8 @@
 // SAHTE_HATA_AJAN bir ajan adıysa, --agent o ad olan çalıştırma 'hata' senaryosu gibi çöker (panel testleri).
 // Satır yapıları gerçek akıştan alındı, içerik uydurmadır.
 
+import fs from 'node:fs';
+
 const senaryo = process.env.SAHTE_SENARYO ?? 'basarili';
 const oturum = '11111111-2222-3333-4444-555555555555';
 
@@ -38,11 +40,20 @@ function asistan(id, blok, usage) {
   };
 }
 
+// Gerçek claude gibi --tools değerini init satırına yazar. SAHTE_ARAC verilirse listeye eklenir
+// (örneğin mcp__x, açılış güvenlik kontrolünün testi için).
+function initAraclari() {
+  const i = process.argv.indexOf('--tools');
+  const liste = i >= 0 ? process.argv[i + 1].split(',').filter((a) => a !== '') : ['Read', 'Grep', 'Glob'];
+  if (process.env.SAHTE_ARAC !== undefined) liste.push(process.env.SAHTE_ARAC);
+  return liste;
+}
+
 function baslangicSatirlari() {
   return [
     { type: 'system', subtype: 'hook_started', hook_id: 'h1', hook_name: 'SessionStart:startup', session_id: oturum },
     { type: 'system', subtype: 'hook_response', hook_id: 'h1', hook_name: 'SessionStart:startup', outcome: 'success', session_id: oturum },
-    { type: 'system', subtype: 'init', cwd: process.cwd(), session_id: oturum, tools: ['Read', 'Grep', 'Glob'], mcp_servers: [] },
+    { type: 'system', subtype: 'init', cwd: process.cwd(), session_id: oturum, tools: initAraclari(), mcp_servers: [], claude_code_version: process.env.SAHTE_SURUM ?? '2.1.339' },
     { type: 'system', subtype: 'thinking_tokens', estimated_tokens: 50, session_id: oturum },
   ];
 }
@@ -81,7 +92,31 @@ const ajanIndeksi = process.argv.indexOf('--agent');
 const ajanAdi = ajanIndeksi >= 0 ? process.argv[ajanIndeksi + 1] : '';
 const ajanCokertir = process.env.SAHTE_HATA_AJAN !== undefined && process.env.SAHTE_HATA_AJAN === ajanAdi;
 
-if (senaryo === 'yavas') {
+// SAHTE_SAYAC dosyası her çalıştırmada bir artar. kota ve gecici senaryoları ilk SAHTE_HATA_SAYISI
+// (varsayılan 1) çalıştırmada hata verir, sonra başarılı akışı yazar.
+function ilkDenemelerMi() {
+  const dosya = process.env.SAHTE_SAYAC;
+  if (dosya === undefined) return true;
+  let n = 0;
+  try {
+    n = Number(fs.readFileSync(dosya, 'utf8')) || 0;
+  } catch {
+    n = 0;
+  }
+  fs.writeFileSync(dosya, String(n + 1));
+  return n < Number(process.env.SAHTE_HATA_SAYISI ?? '1');
+}
+
+if (senaryo === 'kota' && ilkDenemelerMi()) {
+  yaz(baslangicSatirlari()[2]);
+  const sifirlanma = Math.floor(Date.now() / 1000) + Number(process.env.SAHTE_KOTA_SANIYE ?? '2');
+  yaz({ type: 'rate_limit_event', rate_limit_info: { status: 'rejected', resetsAt: sifirlanma, rateLimitType: 'five_hour' }, session_id: oturum });
+  yaz({ type: 'result', subtype: 'success', is_error: true, result: `Claude AI usage limit reached|${sifirlanma}`, session_id: oturum, total_cost_usd: 0, usage: kullanim(0, 0, 0, 0) });
+  process.exitCode = 1;
+} else if (senaryo === 'gecici' && ilkDenemelerMi()) {
+  process.stderr.write('API Error: 529 {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}\n');
+  process.exitCode = 1;
+} else if (senaryo === 'yavas') {
   yaz(baslangicSatirlari()[2]);
   await bekle(60000);
 } else if (senaryo === 'hata' || ajanCokertir) {

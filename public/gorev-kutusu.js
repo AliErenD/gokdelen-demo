@@ -7,6 +7,14 @@ const EN_FAZLA_DOSYA = 20;
 const EN_AZ_UYE = 2;
 const EN_FAZLA_UYE = 6;
 const UYE_UYARISI = 'Panel için 2 ile 6 arasında çalışan seç.';
+// Çoğu iş için 2-3 üye yeter. Üstünde gönderirken onay istenir, çünkü her üye ayrı bir Claude çağrısıdır.
+const ONERILEN_UYE = 3;
+
+// Panel n üye ve 1 özet çağrısı yapar.
+export function panelCagriMetni(uyeSayisi) {
+  if (uyeSayisi === 0) return '0 seçili';
+  return `${uyeSayisi} seçili, ${uyeSayisi + 1} Claude çağrısı (${uyeSayisi} üye ve 1 özet)`;
+}
 
 export function gorevKutusuKur(durum, eylem) {
   const kutu = document.getElementById('kutu');
@@ -184,7 +192,7 @@ export function gorevKutusuKur(durum, eylem) {
   function panelDurumunuYenile() {
     const dolu = secilenUyeler.length >= EN_FAZLA_UYE;
     for (const k of panelKutular.querySelectorAll('input')) k.disabled = panelKapali || (dolu && !k.checked);
-    panelSayac.textContent = `${secilenUyeler.length} seçili`;
+    panelSayac.textContent = panelCagriMetni(secilenUyeler.length);
   }
 
   // Üye onay kutuları ve özetleyici listesi.
@@ -275,6 +283,7 @@ export function gorevKutusuKur(durum, eylem) {
         uyariYaz(UYE_UYARISI);
         return;
       }
+      if (secilenUyeler.length > ONERILEN_UYE && !confirm(`Bu panel ${secilenUyeler.length + 1} Claude çağrısı yapar (${secilenUyeler.length} üye ve 1 özet). Çoğu iş için 2-3 üye yeter. Yine de gönderilsin mi?`)) return;
       govde.calisanlar = [...secilenUyeler];
       if (panelOzetleyici.value !== '') govde.ozetleyici = panelOzetleyici.value;
     } else {

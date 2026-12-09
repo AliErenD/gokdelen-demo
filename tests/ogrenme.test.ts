@@ -54,7 +54,7 @@ before(async () => {
   writeFileSync(join(ajanKlasoru, 'cv-ats-uzmani.md'), '---\nname: cv-ats-uzmani\ndescription: Deneme ajanı.\ntools: Read\n---\n\nGövde.\n', 'utf8');
   binaYaz(bina());
   depo = dbAc(join(ev.kok, 'veri', 'ogrenme.db'));
-  servis = servisKur({ depo, komutBul: () => (komutVar ? { dosya: process.execPath, onArgs: [sahte] } : null), yayin: () => {} });
+  servis = servisKur({ depo, komutBul: () => (komutVar ? { dosya: process.execPath, onArgs: [sahte] } : null), yayin: () => {}, oturumVarMi: () => true });
   sunucu = await sunucuKur({
     rotalar: [...gorevRotalari({ servis, depo }), ...kuralRotalari],
     anahtar,
@@ -252,18 +252,20 @@ test('siniflaIstem araçsız Haiku argümanlarını tam olarak verir', () => {
   const { args, stdin } = siniflaIstem('çok uzun, kısalt', 'CV değerlendirmesi');
   assert.deepEqual(args, [
     '-p', '--output-format', 'stream-json', '--verbose', '--model', 'haiku', '--tools', '',
-    '--disallowedTools', 'Bash,Write,Edit,NotebookEdit,WebFetch,WebSearch,Agent,Read,Glob,Grep',
-    '--strict-mcp-config', '--max-budget-usd', '0.05',
+    '--disallowedTools', 'Bash,Write,Edit,NotebookEdit,WebFetch,WebSearch,Agent,Read,Glob,Grep,mcp__*',
+    '--strict-mcp-config', '--max-budget-usd', '0.05', '--no-session-persistence',
+    '--setting-sources', 'user', '--settings', '{"disableAllHooks":true,"disableClaudeAiConnectors":true,"permissions":{"blockReadsOutsideWorkingDirectories":true}}',
+    '--disable-slash-commands', '--permission-mode', 'dontAsk', '--permission-prompts', 'none', '--max-turns', '1',
   ]);
   assert.equal(args[args.indexOf('--tools') + 1], '');
-  for (const yasak of ['--allowedTools', '--agent', '--append-system-prompt', '--system-prompt', '--no-session-persistence']) {
+  for (const yasak of ['--allowedTools', '--agent', '--append-system-prompt', '--system-prompt', '--resume']) {
     assert.ok(!args.includes(yasak), yasak);
   }
   assert.ok(stdin.includes('"kalici"') && stdin.includes('"tek-seferlik"'));
   assert.ok(stdin.includes('çok uzun, kısalt') && stdin.includes('CV değerlendirmesi'));
 });
 
-test('siniflaCalistir sahte claude ile aynı argümanları, ev klasörünü ve stdin içeriğini gönderir', async () => {
+test('siniflaCalistir sahte claude ile aynı argümanları, boş ajan klasörünü ve stdin içeriğini gönderir', async () => {
   delete process.env.SAHTE_METIN;
   const ham = await siniflaCalistir(() => ({ dosya: process.execPath, onArgs: [sahte] }), 'not metni', 'Görev başlığı');
   assert.ok(ham !== null);
@@ -273,7 +275,8 @@ test('siniflaCalistir sahte claude ile aynı argümanları, ev klasörünü ve s
   assert.equal(s.args[s.args.indexOf('--tools') + 1], '');
   assert.ok(!s.args.includes('--allowedTools'));
   assert.equal(s.stdin, beklenen.stdin);
-  assert.equal(s.cwd, ev.kok);
+  assert.equal(s.cwd, join(ev.kok, 'ajan-calisma'));
+  assert.ok(s.args.includes('--no-session-persistence'));
   assert.equal(await siniflaCalistir(() => null, 'not', 'baslik'), null);
 });
 
@@ -299,7 +302,7 @@ test('düzeltme sonrası gelen görevin --append-system-prompt argümanı kural�
   const a = (JSON.parse(yeni.sonuc) as { args: string[] }).args;
   const ek = a[a.indexOf('--append-system-prompt') + 1] ?? '';
   assert.ok(ek.includes('Proje sahibinin kalıcı kuralları:\n- Özet en fazla bir sayfa olsun.'));
-  assert.equal(ek, promptEki('kariyer', 'cv-ats-uzmani'));
+  assert.ok(ek.startsWith(promptEki('kariyer', 'cv-ats-uzmani')));
 });
 
 test('Claude bulunamazsa düzeltme notu tek seferlik olarak kaydedilir', async () => {

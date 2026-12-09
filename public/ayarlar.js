@@ -2,6 +2,7 @@
 // Sınırlar src/bina/sema.ts ile aynıdır. Kayıt PUT /api/bina ile tüm binayı yazar.
 import { istek } from './api.js';
 import { el } from './yardimci.js';
+import { SES_OLAYLARI, sesOlaylariOku, sesOlaylariYaz } from './ucboyut/ses.js';
 import { alan, binaYaz, dugmeSatiri, hataGoster, hataTemizle, metinGirdisi, pencereKur, yolGecerli } from './form-ortak.js';
 
 const MODELLER = [['sonnet', 'Sonnet'], ['opus', 'Opus'], ['haiku', 'Haiku']];
@@ -20,6 +21,12 @@ export function ayarlarKur(durum, eylem) {
   const model = el('select', { 'aria-label': 'Varsayılan model' });
   const claudeYolu = metinGirdisi(260);
   const kaydet = el('button', { type: 'submit', sinif: 'dugme birincil', metin: 'Kaydet' });
+  // Ses seçimi bu bilgisayarın tarayıcısında saklanır, bina.json'a yazılmaz.
+  const sesKutulari = SES_OLAYLARI.map(([ad, etiket]) => {
+    const kutu = el('input', { type: 'checkbox' });
+    kutu.addEventListener('change', () => sesOlaylariYaz(Object.fromEntries(sesKutulari.map(([a, k]) => [a, k.checked]))));
+    return [ad, kutu, etiket];
+  });
   const yedekBilgi = el('p', { sinif: 'ikincil', role: 'status' });
   const dosyaSec = el('input', { type: 'file', accept: '.json', hidden: true });
   const yedekIndir = el('button', { type: 'button', sinif: 'dugme kucuk', metin: 'Yedek indir (.json)' });
@@ -32,6 +39,8 @@ export function ayarlarKur(durum, eylem) {
     alan('Varsayılan model', model, 'Çalışanın dosyasında model yazmıyorsa bu kullanılır.'),
     alan('Claude yolu', claudeYolu, 'İsteğe bağlı, mutlak yol (ör. C:\\Users\\ad\\.local\\bin\\claude.exe). Boşsa Gökdelen kendisi bulur.'),
     el('p', { sinif: 'ikincil', metin: 'Pro abonelikte dolar tutarı tahmindir; asıl sınır 5 saatlik ve haftalık kullanım.' }),
+    el('fieldset', { sinif: 'ses-olaylari' }, el('legend', { metin: 'Ses çıkaran olaylar (Ses: Açık iken)' }),
+      ...sesKutulari.map(([, kutu, etiket]) => el('label', { sinif: 'satir' }, kutu, el('span', { metin: etiket })))),
     el('div', { sinif: 'yedek-kutu' }, el('strong', { metin: 'Bina, hafıza ve kural yedeği' }), el('div', { sinif: 'satir' }, yedekIndir, yedekYukle, dosyaSec), yedekBilgi),
     dugmeSatiri(kaydet, el('button', { type: 'button', sinif: 'dugme', metin: 'Vazgeç', tikla: () => pencere.close() })),
   );
@@ -51,6 +60,8 @@ export function ayarlarKur(durum, eylem) {
     for (const [deger, metin] of secenekler) model.append(el('option', { value: deger, metin }));
     model.value = a.varsayilanModel;
     claudeYolu.value = a.claudeYolu ?? '';
+    const secim = sesOlaylariOku();
+    for (const [ad, kutu] of sesKutulari) kutu.checked = secim[ad];
     pencere.showModal();
     esZamanli.focus();
   }
